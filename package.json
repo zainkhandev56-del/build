@@ -1,0 +1,50 @@
+{
+  "name": "tms-desktop",
+  "version": "1.0.0",
+  "description": "Transport Management System — Offline Desktop App",
+  "private": true,
+  "main": "desktop_app/main.js",
+  "scripts": {
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "dev:electron": "wait-on http://localhost:5173 && env -u ELECTRON_RUN_AS_NODE electron .",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:electron\"",
+    "build:client": "cd client && npm run build",
+    "package:win": "npm run build:client && electron-builder --win:nsis",
+    "docker:build": "docker build -f Dockerfile.build -t tms-builder . && docker run --rm -v $(pwd)/dist:/project/dist tms-builder",
+    "prisma:migrate": "cd server && npx prisma migrate dev",
+    "prisma:seed": "cd server && npx prisma db seed",
+    "prisma:studio": "cd server && npx prisma studio"
+  },
+  "build": {
+    "appId": "com.tms.desktop",
+    "productName": "TMS Setup",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop_app/**/*",
+      "server/**/*",
+      "client/dist/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "server/.cache/puppeteer/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true
+    }
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "electron": "^28.1.0",
+    "electron-builder": "^24.9.1",
+    "wait-on": "^7.2.0"
+  }
+}

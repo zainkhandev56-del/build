@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TMS — UI Feedback Report</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181c24;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --accent: #6c63ff;
+    --accent2: #a78bfa;
+    --green: #22c55e;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --cyan: #06b6d4;
+    --pink: #ec4899;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* HEADER */
+  .header {
+    background: linear-gradient(135deg, #0f0f1a 0%, #1a1025 50%, #0a0c10 100%);
+    border-bottom: 1px solid var(--border2);
+    padding: 48px 60px 36px;
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    top: -80px; right: -80px;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(108,99,255,0.15) 0%, transparent 70%);
+    border-radius: 50%;
+  }
+  .header::after {
+    content: '';
+    position: absolute;
+    bottom: -40px; left: 200px;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(167,139,250,0.08) 0%, transparent 70%);
+    border-radius: 50%;
+  }
+  .header-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent2);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    opacity: 0.8;
+  }
+  .header h1 {
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #fff 0%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  .header-sub {
+    font-size: 15px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .header-meta {
+    display: flex;
+    gap: 24px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+  .meta-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border2);
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .meta-pill .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+  }
+
+  /* SUMMARY BAR */
+  .summary-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-item {
+    padding: 24px 32px;
+    border-right: 1px solid var(--border);
+    text-align: center;
+  }
+  .summary-item:last-child { border-right: none; }
+  .summary-num {
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .summary-label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* MAIN CONTENT */
+  .content {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 48px 40px;
+  }
+
+  /* SECTION TITLE */
+  .section-title {
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent2);
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title::before {
+    content: '//';
+    opacity: 0.4;
+  }
+
+  /* PAGE CARD */
+  .page-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 16px;
+    transition: border-color 0.2s;
+  }
+  .page-card:hover {
+    border-color: var(--border2);
+  }
+  .page-card-head {
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    background: var(--surface);
+    user-select: none;
+  }
+  .page-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    width: 24px;
+    flex-shrink: 0;
+  }
+  .page-name {
+    font-size: 15px;
+    font-weight: 700;
+    flex: 1;
+  }
+  .page-score-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .score-bar {
+    width: 80px;
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .score-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.6s ease;
+  }
+  .score-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 36px;
+    text-align: right;
+  }
+  .expand-icon {
+    font-size: 16px;
+    color: var(--muted);
+    margin-left: 4px;
+    transition: transform 0.2s;
+  }
+  .page-card.open .expand-icon {
+    transform: rotate(90deg);
+  }
+  .page-card-body {
+    display: none;
+    padding: 0 24px 24px;
+    border-top: 1px solid var(--border);
+  }
+  .page-card.open .page-card-body {
+    display: block;
+  }
+
+  /* STATUS BADGES */
+  .badge {
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    padding: 3px 10px;
+    border-radius: 100px;
+    white-space: nowrap;
+  }
+  .badge-great { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.25); }
+  .badge-good { background: rgba(6,182,212,0.15); color: #22d3ee; border: 1px solid rgba(6,182,212,0.25); }
+  .badge-ok { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.25); }
+  .badge-fix { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.25); }
+
+  /* FEEDBACK ROWS */
+  .fb-section {
+    margin-top: 18px;
+  }
+  .fb-section-title {
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    margin-top: 18px;
+  }
+  .fb-row {
+    display: flex;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    border: 1px solid transparent;
+  }
+  .fb-row.ok {
+    background: rgba(34,197,94,0.06);
+    border-color: rgba(34,197,94,0.12);
+  }
+  .fb-row.warn {
+    background: rgba(245,158,11,0.06);
+    border-color: rgba(245,158,11,0.12);
+  }
+  .fb-row.fix {
+    background: rgba(239,68,68,0.06);
+    border-color: rgba(239,68,68,0.12);
+  }
+  .fb-row.info {
+    background: rgba(108,99,255,0.06);
+    border-color: rgba(108,99,255,0.12);
+  }
+  .fb-icon {
+    font-size: 14px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .fb-text { flex: 1; color: var(--text); }
+  .fb-text strong { font-weight: 700; }
+
+  /* PRIORITY TABLE */
+  .priority-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  .priority-table th {
+    text-align: left;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .priority-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .priority-table tr:last-child td { border-bottom: none; }
+  .priority-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .p-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .p-critical { background: rgba(239,68,68,0.2); color: #f87171; }
+  .p-high { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .p-medium { background: rgba(108,99,255,0.2); color: #a78bfa; }
+  .p-low { background: rgba(34,197,94,0.2); color: #4ade80; }
+
+  /* FINAL VERDICT */
+  .verdict-card {
+    background: linear-gradient(135deg, #1a1025, #0f0f1a);
+    border: 1px solid rgba(108,99,255,0.3);
+    border-radius: 16px;
+    padding: 32px;
+    margin-top: 40px;
+    position: relative;
+    overflow: hidden;
+  }
+  .verdict-card::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(108,99,255,0.12) 0%, transparent 70%);
+  }
+  .verdict-title {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #fff, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .verdict-text {
+    font-size: 14px;
+    color: #9ca3af;
+    line-height: 1.8;
+    max-width: 700px;
+  }
+  .verdict-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(108,99,255,0.15);
+    border: 1px solid rgba(108,99,255,0.3);
+    border-radius: 100px;
+    padding: 8px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #a78bfa;
+    margin-top: 20px;
+  }
+
+  /* CHECKLIST */
+  .checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .check-done { color: var(--green); flex-shrink: 0; }
+  .check-pending { color: var(--yellow); flex-shrink: 0; }
+  .check-missing { color: var(--red); flex-shrink: 0; }
+
+  .spacer { height: 32px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-tag">Project Review · March 2026</div>
+  <h1>TMS — UI Feedback Report</h1>
+  <div class="header-sub">Transport Management System · Page-by-Page Analysis · Delivery Checklist</div>
+  <div class="header-meta">
+    <div class="meta-pill"><span class="dot" style="background:#22c55e"></span> 14 Screens Reviewed</div>
+    <div class="meta-pill"><span class="dot" style="background:#6c63ff"></span> MERN + Electron</div>
+    <div class="meta-pill"><span class="dot" style="background:#f59e0b"></span> Dark Theme · Production Grade</div>
+  </div>
+</div>
+
+<!-- SUMMARY BAR -->
+<div class="summary-bar">
+  <div class="summary-item">
+    <div class="summary-num" style="color:#22c55e">8</div>
+    <div class="summary-label">Pages OK ✓</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-num" style="color:#f59e0b">4</div>
+    <div class="summary-label">Minor Fixes</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-num" style="color:#ef4444">2</div>
+    <div class="summary-label">Must Fix</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-num" style="color:#6c63ff">85%</div>
+    <div class="summary-label">Overall Score</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="content">
+
+  <div class="section-title">Page-by-Page Feedback</div>
+
+  <!-- PAGE 1: DASHBOARD -->
+  <div class="page-card open" id="card-1">
+    <div class="page-card-head" onclick="toggle('card-1')">
+      <span class="page-num">01</span>
+      <span class="page-name">Dashboard</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:90%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">90%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>4 stat cards</strong> bilkul theek hain — Today's Bilties, Today's Rent, Open Vouchers, Pending Recovery. Client ko yahi chahiye tha.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Weekly Bilty Volume</strong> bar chart aur <strong>Revenue Trend</strong> area chart — dono live data se connected lagte hain. Tooltip bhi kaam kar raha hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Quick Actions</strong> buttons — New Bilty, New Voucher, View Vouchers, View Bilties — operator ke liye perfect shortcut.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Admin/Operator dual state</strong> — bina admin ke sirf Operations menu, admin unlock ke baad ADMIN section bhi dikh jaata hai. Clean flow.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Today's Rent = Rs 0</strong> even though bilties exist — yeh bug lag raha hai. Check karo ki bilty create hone pe rent dashboard card update ho raha hai ya nahi.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Revenue Trend chart</strong> ke Y-axis values (60000, 45000) mein comma format theek hai, lekin X-axis dates "Sat 21", "Sun 22" format client ke liye confusing ho sakta hai. "21 Mar" format better rahega.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Pending Recovery card</strong> (Rs 1,02,549) mein click karne pe Cash Recovery screen pe jaana chahiye. Currently koi action nahi hai kya?</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: ADMIN LOCK -->
+  <div class="page-card" id="card-2">
+    <div class="page-card-head" onclick="toggle('card-2')">
+      <span class="page-num">02</span>
+      <span class="page-name">Admin Lock Modal</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:95%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">95%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Background blur effect — bilkul professional lagta hai. Background content dhundla ho jaata hai, focus sirf modal pe rehta hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Lock icon + "Admin Access" heading + sub-text clear hai. Password field proper hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Cancel aur Unlock buttons — placement aur color theek hai.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Wrong password attempt</strong> pe kya hota hai? Error message show hona chahiye modal ke andar, aur 3 failed attempts pe koi lockout ya delay hona chahiye (security).</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Enter key press</strong> pe bhi Unlock trigger hona chahiye — keyboard shortcut missing lag raha hai.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: DASHBOARD ADMIN STATE -->
+  <div class="page-card" id="card-3">
+    <div class="page-card-head" onclick="toggle('card-3')">
+      <span class="page-num">03</span>
+      <span class="page-name">Dashboard — Admin Unlocked State</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:92%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">92%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>"ADMIN" badge</strong> TMS logo ke upar show ho raha hai — client ko clearly pata chal jaata hai admin mode active hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">ADMIN section mein Rates, Master Data, Cash Recovery, Backup, Audit Logs, Settings — sab visible, properly organized.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">"Lock Admin" button bottom-left mein — easily accessible.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Auto-lock feature</strong> missing — agar admin 15-20 minutes idle rahe toh automatically lock ho jaana chahiye. Security ke liye important.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 4: NEW BILTY -->
+  <div class="page-card" id="card-4">
+    <div class="page-card-head" onclick="toggle('card-4')">
+      <span class="page-num">04</span>
+      <span class="page-name">New Bilty Entry</span>
+      <span class="badge badge-good">GOOD</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:78%;background:#06b6d4"></div></div>
+        <span class="score-num" style="color:#06b6d4">78%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Auto rate calculation</strong> kaam kar raha hai — City: Faisalabad, Item: Bricks (QTY), Qty: 1000 → Rent: Rs 1,900 + Labor: Rs 900 auto set. Core feature working!</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Rate source display: <em>"Rate: Rs 1.9/unit rent, Rs 0.9/unit labor (General)"</em> — client ko exact rate aur type dikh raha hai. Professional touch.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Bilty Charges, TT, Advance — manual fields clearly labeled.</span></div>
+
+      <div class="fb-section-title">🔴 Must Fix</div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Bilty Number "B-1000" manual entry</strong> — agar operator same number dobara enter kare toh? Duplicate prevention nahi dikh rahi. DB pe unique constraint hona chahiye aur frontend pe real-time check bhi.</span></div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Weight field disabled hai</strong> (0, greyed out) jab Bricks (QTY) select hai — yeh sahi hai. Lekin agar Weight-based item select ho toh Quantity grey ho jaani chahiye. Confirm karo yeh logic theek kaam kar raha hai.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Total Summary</strong> form ke neeche missing hai — Rent + Labor + Bilty Charges + TT - Advance = Net Amount. Operator ko submit se pehle total dikh jaye.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Party-specific rate</strong> ka indicator missing — agar Ali Traders ka custom rate hai toh "(Party-Specific)" show hona chahiye rate info mein, abhi sirf "(General)" dikh raha hai.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 5: BILTY LIST -->
+  <div class="page-card" id="card-5">
+    <div class="page-card-head" onclick="toggle('card-5')">
+      <span class="page-num">05</span>
+      <span class="page-name">Bilty List</span>
+      <span class="badge badge-good">GOOD</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:80%;background:#06b6d4"></div></div>
+        <span class="score-num" style="color:#06b6d4">80%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Filters</strong> — Search by Bilty#, City dropdown, Party, Date FROM/TO range. Complete filtering system.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Voucher column</strong> mein V-12, V-7 etc. chips hain — click karne pe voucher open hota hoga. Smart UX.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>STATUS badges</strong> — OPEN (green), Unassigned (amber) clearly visible. Cancel button sirf unassigned bilties pe hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Pagination (5 pages, 10 rows/page) — 46 bilties ke liye theek hai.</span></div>
+
+      <div class="fb-section-title">🔴 Must Fix</div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Duplicate data visible</strong> hai — B-1001, B-1008, B-1015 same date pe multiple rows mein dikh rahe hain. Yeh seed data ka issue lag raha hai, lekin production mein bilty number unique hona chahiye. Isko fix karo warna client confuse hoga.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Edit button missing</strong> — roadmap mein tha "Edit if not yet assigned to voucher." Unassigned bilties pe Edit button hona chahiye.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Export to Excel/PDF button</strong> add karo bilty list ke liye — client zaror maange ga. "+ New Bilty" button ke paas ek "Export" button rakh do.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>CANCELLED status badge</strong> missing — currently sirf OPEN aur Unassigned hain. Cancelled bilties ka alag color badge banana chahiye.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 6: VOUCHER DETAIL -->
+  <div class="page-card" id="card-6">
+    <div class="page-card-head" onclick="toggle('card-6')">
+      <span class="page-num">06</span>
+      <span class="page-name">Voucher Detail (#16)</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:88%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">88%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Summary header row</strong> — Rent, Labor, Bilty Charges, TT, Advance, Grand Total sab ek line mein. Excellent overview.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Vehicle number (DEF-5678) aur City (Lahore) aur Status (OPEN) — sab top pe clearly dikh raha hai.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Print button</strong> top-right mein purple color se highlight — client ka main action easy accessible.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Detach button per row — bilty ko voucher se hata sakte hain. Useful feature.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>"Close Voucher" button missing</strong> — Open se Closed status change karne ka koi button nahi dikh raha. Admin ko yeh manually kaisa karna hai?</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>"Add More Bilties" button</strong> missing on voucher detail — agar voucher OPEN hai toh aur bilties add karne ka option hona chahiye directly is screen se.</span></div>
+      <div class="fb-row info"><span class="fb-icon">💡</span><span class="fb-text">Grand Total calculation: Rs 12,500 + Rs 5,125 + Rs 400 + Rs 200 - Rs 3,000 = Rs 15,225 ✓ Math sahi hai!</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 7: CREATE VOUCHER -->
+  <div class="page-card" id="card-7">
+    <div class="page-card-head" onclick="toggle('card-7')">
+      <span class="page-num">07</span>
+      <span class="page-name">Create Voucher</span>
+      <span class="badge badge-ok">NEEDS WORK</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:65%;background:#f59e0b"></div></div>
+        <span class="score-num" style="color:#f59e0b">65%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Vehicle dropdown mein "ABC-1234 — Hassan" format — vehicle number + driver name. Client ke liye helpful.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Date, Vehicle, City — 3 core fields present.</span></div>
+
+      <div class="fb-section-title">🔴 Must Fix</div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Bilty assignment screen missing</strong> — Voucher create karne ke baad bilties assign karne ka step kahan hai? Is screen mein sirf vehicle + city select hai, bilties add karne ka UI nahi dikh raha. Yeh most critical step hai voucher creation mein.</span></div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Bas ek step mein Create Voucher</strong> press ho jaata hai bina bilties assign kiye — is flow ko 2-step banana chahiye: Step 1: Vehicle + City select → Step 2: Available bilties list se select karke add karo.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text">City select ke baad sirf us city ki unassigned bilties show honee chahiye — filtering already hogi backend mein, lekin UI pe bhi indicator hona chahiye.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 8: VOUCHERS LIST -->
+  <div class="page-card" id="card-8">
+    <div class="page-card-head" onclick="toggle('card-8')">
+      <span class="page-num">08</span>
+      <span class="page-name">Vouchers List</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:87%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">87%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Recovery status badges</strong> — PAID (green), PARTIAL (amber), PENDING (red) — client ko ek nazar mein sab pata chal jaata hai. Excellent!</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Voucher Status + Recovery Status</strong> dono alag columns mein — bilkul sahi design.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">CLOSED vouchers (V-12, V-7, V-2) clearly labeled. View + Cancel actions per row.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Filter/Search missing</strong> — 16 vouchers hain abhi, future mein 500+ ho jaenge. Date range filter aur vehicle/city filter add karo.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Cancelled vouchers</strong> ke liye Cancel button disable hona chahiye (already cancelled pe dobara cancel option confusing hai).</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 9: RATE MANAGEMENT -->
+  <div class="page-card" id="card-9">
+    <div class="page-card-head" onclick="toggle('card-9')">
+      <span class="page-num">09</span>
+      <span class="page-name">Rate Management</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:90%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">90%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>General Rates / Party-Specific</strong> tabs — clean separation. Admin ko confuse nahi karega.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Add/Update Rate form — City + Item + Rent Rate + Labor Rate. Simple, functional.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Existing rates table with Edit per row. Faisalabad, Karachi, Lahore rates visible.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Delete rate option missing</strong> — Edit hai lekin agar admin koi rate permanently hatana chaahe? Soft-delete ya deactivate option hona chahiye.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Rate history/changelog</strong> — agar rate change ho toh purana rate kahan save hota hai? Audit log mein capture hona chahiye (aur lag bhi raha hai), lekin Rates screen pe "Last Updated" column add kar do.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 10: MASTER DATA -->
+  <div class="page-card" id="card-10">
+    <div class="page-card-head" onclick="toggle('card-10')">
+      <span class="page-num">10</span>
+      <span class="page-name">Master Data (Cities, Parties, Items, Vehicles)</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:92%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">92%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Vehicles tab</strong> Master Data mein hai — meri pehli concern resolve ho gayi. Cities, Parties, Items, Vehicles sab ek jagah.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Status dropdown</strong> (Active/Inactive) per row — soft deactivation correctly implemented.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Created At / Updated At timestamps — professional detail.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">In-line search within each tab.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Parties tab mein contact number field</strong> — DB mein `contact` column hai. UI pe show/edit hota hai? Confirm karo.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Items tab mein</strong> Charge By (Weight/QTY) visible hona chahiye column mein — important field hai.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 11: CASH RECOVERY -->
+  <div class="page-card" id="card-11">
+    <div class="page-card-head" onclick="toggle('card-11')">
+      <span class="page-num">11</span>
+      <span class="page-name">Cash & Recovery</span>
+      <span class="badge badge-ok">NEEDS WORK</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:70%;background:#f59e0b"></div></div>
+        <span class="score-num" style="color:#f59e0b">70%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Voucher-wise Expected vs Received vs Remaining — clean columns.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Remaining amount red color mein — visually impactful.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">PAID/PARTIAL/PENDING badges — consistent with Vouchers list.</span></div>
+
+      <div class="fb-section-title">🔴 Must Fix</div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Payment history missing</strong> — "Update" button press karne ke baad kya hota hai? Agar V-13 pe partial payment 3 baar alag alag aate hain toh sirf latest amount dikhega. Payment history log chahiye — "Received Rs 2,000 on 25/03, Rs 3,000 on 27/03" type kuch hona chahiye Update modal mein.</span></div>
+      <div class="fb-row fix"><span class="fb-icon">✗</span><span class="fb-text"><strong>Filter missing</strong> — 16+ vouchers hain, date range ya city/vehicle filter add karo. Future mein 100+ vouchers honge.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Total summary row</strong> missing at bottom — Total Expected, Total Received, Total Remaining ka grand total show hona chahiye. Client ko overall outstanding pata rahe.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Party name column</strong> add karo — Vehicle + City se party ka pata nahi chalta. "Khan Brothers" jaisa party name useful hoga.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 12: BACKUP -->
+  <div class="page-card" id="card-12">
+    <div class="page-card-head" onclick="toggle('card-12')">
+      <span class="page-num">12</span>
+      <span class="page-name">Backup & Restore</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:85%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">85%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Create Backup + Restore</strong> side-by-side layout — clean. Path input + Browse button — native Electron dialog integration.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Backup History table</strong> — Date, Path, Size columns. D:\backups\tms_backup_2026_03_26.sql — Windows path format client ke liye familiar.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Restore ke liye confirmation modal</strong> missing — "Are you sure? This will replace ALL current data!" jaisa warning zaroor chahiye. Restore is a destructive operation.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Auto-backup status</strong> — node-cron se raat 11:59 pe auto-backup ho raha hai, lekin is screen pe "Next Auto-Backup: Tonight 11:59 PM" jaisa indicator nahi dikh raha. Add karo client confidence ke liye.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Backup delete option</strong> missing from history — purane backups cleanup karne ka option hona chahiye.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 13: AUDIT LOGS -->
+  <div class="page-card" id="card-13">
+    <div class="page-card-head" onclick="toggle('card-13')">
+      <span class="page-num">13</span>
+      <span class="page-name">Audit Logs</span>
+      <span class="badge badge-great">GREAT</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:90%;background:#22c55e"></div></div>
+        <span class="score-num" style="color:#22c55e">90%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text"><strong>Action badges</strong> — UPDATE (blue), PAYMENT (purple), CREATE (green), CANCEL (red) color coded. Excellent visual differentiation.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Entity + Entity ID + Details columns — "Cancelled bilty B-0999 (Wrong Weight)" jaisi detailed description. Client will love this.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Read-only table — no edit/delete actions, which is correct for audit logs.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Filter by Action type</strong> — agar admin sirf CANCEL actions dekhna chahe toh? Action type filter dropdown add karo.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Date range filter</strong> missing — long-term mein hundreds of log entries hongi.</span></div>
+    </div>
+  </div>
+
+  <!-- PAGE 14: SETTINGS -->
+  <div class="page-card" id="card-14">
+    <div class="page-card-head" onclick="toggle('card-14')">
+      <span class="page-num">14</span>
+      <span class="page-name">Settings — Change Password</span>
+      <span class="badge badge-good">GOOD</span>
+      <div class="page-score-wrap">
+        <div class="score-bar"><div class="score-fill" style="width:75%;background:#06b6d4"></div></div>
+        <span class="score-num" style="color:#06b6d4">75%</span>
+      </div>
+      <span class="expand-icon">›</span>
+    </div>
+    <div class="page-card-body">
+      <div class="fb-section-title">✅ Jo sahi hai</div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Current Password + New Password + Confirm — correct 3-field flow.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">Eye icon (👁) to show/hide password — good UX detail.</span></div>
+      <div class="fb-row ok"><span class="fb-icon">✓</span><span class="fb-text">"Min 6 characters" hint in placeholder — helpful.</span></div>
+
+      <div class="fb-section-title">⚠️ Minor Improvements</div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Settings screen bahut khali</strong> lag raha hai — sirf password change hai. Aur bhi settings add kar sakte ho: Company Name, Default Backup Path, App Version info.</span></div>
+      <div class="fb-row warn"><span class="fb-icon">△</span><span class="fb-text"><strong>Password strength indicator</strong> missing — weak/medium/strong bar add karo new password field ke neeche.</span></div>
+      <div class="fb-row info"><span class="fb-icon">💡</span><span class="fb-text">Future enhancement: Company name/logo setting jo voucher print pe appear ho.</span></div>
+    </div>
+  </div>
+
+  <!-- PRIORITY ACTION TABLE -->
+  <div class="spacer"></div>
+  <div class="section-title">Delivery Se Pehle — Priority Action List</div>
+
+  <table class="priority-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Issue</th>
+        <th>Page</th>
+        <th>Priority</th>
+        <th>Time Est.</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">01</td>
+        <td>Duplicate bilty number prevention — frontend check + DB unique constraint</td>
+        <td><span style="font-size:12px;color:var(--accent2)">New Bilty</span></td>
+        <td><span class="p-tag p-critical">CRITICAL</span></td>
+        <td style="color:var(--muted);font-size:12px">2 hrs</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">02</td>
+        <td>Create Voucher — bilty assignment step add karo (Step 1: details, Step 2: assign bilties)</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Create Voucher</span></td>
+        <td><span class="p-tag p-critical">CRITICAL</span></td>
+        <td style="color:var(--muted);font-size:12px">4 hrs</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">03</td>
+        <td>Today's Rent dashboard card Rs 0 bug — fix rent calculation from today's bilties</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Dashboard</span></td>
+        <td><span class="p-tag p-critical">CRITICAL</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">04</td>
+        <td>Duplicate bilty rows in Bilty List — fix seed data + add unique constraint</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Bilty List</span></td>
+        <td><span class="p-tag p-critical">CRITICAL</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">05</td>
+        <td>Cash Recovery — payment history log (multiple partials per voucher)</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Cash Recovery</span></td>
+        <td><span class="p-tag p-high">HIGH</span></td>
+        <td style="color:var(--muted);font-size:12px">3 hrs</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">06</td>
+        <td>Cash Recovery — date/city filter add karo</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Cash Recovery</span></td>
+        <td><span class="p-tag p-high">HIGH</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">07</td>
+        <td>Voucher Detail — "Close Voucher" + "Add Bilties" button</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Voucher Detail</span></td>
+        <td><span class="p-tag p-high">HIGH</span></td>
+        <td style="color:var(--muted);font-size:12px">2 hrs</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">08</td>
+        <td>Restore Database confirmation modal — "This will delete all current data!"</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Backup</span></td>
+        <td><span class="p-tag p-high">HIGH</span></td>
+        <td style="color:var(--muted);font-size:12px">30 min</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">09</td>
+        <td>Bilty entry — Total summary (net amount) before submit</td>
+        <td><span style="font-size:12px;color:var(--accent2)">New Bilty</span></td>
+        <td><span class="p-tag p-medium">MEDIUM</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">10</td>
+        <td>Edit button for unassigned bilties in Bilty List</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Bilty List</span></td>
+        <td><span class="p-tag p-medium">MEDIUM</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">11</td>
+        <td>Vouchers list — date/city filter</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Vouchers</span></td>
+        <td><span class="p-tag p-medium">MEDIUM</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">12</td>
+        <td>Admin auto-lock after 15 min idle</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Global</span></td>
+        <td><span class="p-tag p-medium">MEDIUM</span></td>
+        <td style="color:var(--muted);font-size:12px">1 hr</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">13</td>
+        <td>Settings — add Company Name + App Version info</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Settings</span></td>
+        <td><span class="p-tag p-low">LOW</span></td>
+        <td style="color:var(--muted);font-size:12px">2 hrs</td>
+      </tr>
+      <tr>
+        <td style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px">14</td>
+        <td>Bilty List / Cash Recovery — Export to Excel button</td>
+        <td><span style="font-size:12px;color:var(--accent2)">Bilty List</span></td>
+        <td><span class="p-tag p-low">LOW</span></td>
+        <td style="color:var(--muted);font-size:12px">2 hrs</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- DELIVERY CHECKLIST -->
+  <div class="spacer"></div>
+  <div class="section-title">Delivery Checklist — Kya Complete Hai?</div>
+
+  <div class="checklist">
+    <div class="check-item"><span class="check-done">✅</span><span>Dashboard with live stats + charts</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Admin lock/unlock flow (password modal + ADMIN badge)</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>New Bilty Entry with auto rate calculation</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Bilty List with filters + pagination</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Voucher Detail view with totals + Print button</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Vouchers List with PAID/PARTIAL/PENDING status</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Rate Management — General + Party-Specific tabs</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Master Data — Cities, Parties, Items, Vehicles (all 4 tabs)</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Cash & Recovery screen (voucher-wise)</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Backup & Restore with history</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Audit Logs with action-color badges</span></div>
+    <div class="check-item"><span class="check-done">✅</span><span>Settings — Change Password</span></div>
+    <div class="check-item"><span class="check-pending">⚠️</span><span>Create Voucher — bilty assignment step (incomplete flow)</span></div>
+    <div class="check-item"><span class="check-pending">⚠️</span><span>Cash Recovery — payment history per voucher</span></div>
+    <div class="check-item"><span class="check-pending">⚠️</span><span>Today's Rent dashboard bug fix needed</span></div>
+    <div class="check-item"><span class="check-missing">❌</span><span>Duplicate bilty number prevention</span></div>
+    <div class="check-item"><span class="check-missing">❌</span><span>Print functionality tested on actual printer</span></div>
+    <div class="check-item"><span class="check-missing">❌</span><span>Restore Database confirmation modal</span></div>
+  </div>
+
+  <!-- FINAL VERDICT -->
+  <div class="verdict-card">
+    <div class="verdict-title">Overall Verdict</div>
+    <div class="verdict-text">
+      Bhai, yeh project <strong style="color:#a78bfa">genuinely impressive</strong> hai. Pehle hi attempt mein itna complete TMS banana — dark theme, dual role system, live charts, audit logs, backup system — sab kuch — 85% delivery-ready hai. Core business logic (bilty → voucher → print → recovery) kaam kar raha hai jo sabse important tha.<br><br>
+      <strong style="color:#e8eaf0">4 Critical fixes</strong> hain jo client ko delivery se pehle zaror fix karo — especially duplicate bilty numbers aur Create Voucher flow. Baaki sab polish level improvements hain jo aap client feedback ke baad bhi kar sakte ho.<br><br>
+      Agar yeh 4 critical + 4 high priority items fix ho jayen — yeh project <strong style="color:#22c55e">100% deliver-ready</strong> ho jaayega.
+    </div>
+    <div class="verdict-rating">
+      ⭐ 85 / 100 — Production Ready after Critical Fixes
+    </div>
+  </div>
+
+  <div style="height:60px"></div>
+</div>
+
+<script>
+function toggle(id) {
+  const card = document.getElementById(id);
+  card.classList.toggle('open');
+}
+// Open all on load for viewing
+document.querySelectorAll('.page-card').forEach(c => c.classList.add('open'));
+</script>
+</body>
+</html>

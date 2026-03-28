@@ -1,0 +1,81 @@
+const router = require('express').Router();
+const prisma = require('../db');
+const { authMiddleware, adminOnly } = require('../middleware/auth');
+const { logAudit } = require('./audit');
+
+
+// GET /api/cities — List all active cities
+router.get('/', async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+    
+    const whereClause = req.query.all ? {} : { isActive: true };
+
+    if (req.query.paginate === 'false') {
+      const cities = await prisma.city.findMany({
+        where: whereClause,
+        orderBy: { name: 'asc' },
+      });
+      return res.json({ data: cities, total: cities.length, page: 1, limit: cities.length });
+    }
+
+    const [data, total] = await Promise.all([
+      prisma.city.findMany({
+        where: whereClause,
+        skip,
+        take: limit,
+        orderBy: { name: 'asc' },
+      }),
+      prisma.city.count({ where: whereClause })
+    ]);
+    res.json({ data, total, page, limit });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch cities.' });
+  }
+});
+
+// POST /api/cities — Create city (admin)
+router.post('/', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    let { name } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'City name required.' });
+    }
+    name = name.trim();
+
+    const city = await prisma.city.create({ data: { name } });
+    await logAudit('CREATE', 'CITY', city.id, `Created city: ${city.name}`, req.user.username);
+    res.status(201).json(city);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create city.' });
+  }
+});
+
+// PUT /api/cities/:id — Update city (admin)
+router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    let { name, isActive } = req.body;
+    if (name !== undefined) {
+      if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Valid city name required.' });
+      name = name.trim();
+    }
+
+    const city = await prisma.city.update({
+      where: { id: parseInt(req.params.id) },
+      data: { ...(name !== undefined && { name }), ...(isActive !== undefined && { isActive }) },
+    });
+    const changes = [];
+    if (name !== undefined) changes.push(`Name changed to ${name}`);
+    if (isActive !== undefined) changes.push(`Status changed to ${isActive ? 'Active' : 'Deactive'}`);
+    await logAudit('UPDATE', 'CITY', city.id, changes.join(' | '), req.user.username);
+    res.json(city);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update city.' });
+  }
+});
+
+
+
+module.exports = router;

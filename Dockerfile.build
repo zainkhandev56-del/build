@@ -1,0 +1,18 @@
+FROM electronuserland/builder:wine
+
+WORKDIR /project
+
+# Install necessary build tools for compiling native addons
+RUN apt-get update && apt-get install -y python3 build-essential && rm -rf /var/lib/apt/lists/*
+
+COPY . .
+
+# Install dependencies and build client and server
+RUN npm install
+RUN cd client && npm install && npm run build
+RUN cd server && npm install
+
+# Build the Windows installer
+RUN npm run package:win
+
+CMD ["echo", "Build complete. Installer is in /project/dist"]
