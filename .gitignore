@@ -10,3 +10,7 @@ build/
 *.log
 server/.cache/
 .cache/
+
+# Backups
+backups/
+*.db
