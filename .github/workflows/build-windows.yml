@@ -29,6 +29,8 @@ jobs:
         run: cd server && npm install
 
       - name: Initialize SQLite database
+        env:
+          DATABASE_URL: "file:./tms.db"
         run: |
           cd server
           npx prisma db push --accept-data-loss
