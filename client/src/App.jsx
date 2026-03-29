@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, FilePlus, FileText, ReceiptText, FolderOpen, 
@@ -81,7 +81,7 @@ function App() {
   };
 
   return (
-    <BrowserRouter>
+    <HashRouter>
       <div className="app">
         <nav className="sidebar">
           <div
@@ -208,7 +208,7 @@ function App() {
           </div>
         )}
       </div>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 
