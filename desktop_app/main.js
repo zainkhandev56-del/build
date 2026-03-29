@@ -47,20 +47,25 @@ function startServices() {
       // Persist SQLite DB in the user's secure AppData folder
       const dbPath = path.join(app.getPath('userData'), 'tms.db');
       
+      // On first launch, copy the pre-built pristine DB to AppData
+      if (!fs.existsSync(dbPath)) {
+        console.log('First run: Copying pre-built database...');
+        const bundledDb = path.join(__dirname, '../server/prisma/tms.db');
+        if (fs.existsSync(bundledDb)) {
+          fs.copyFileSync(bundledDb, dbPath);
+        } else {
+          console.error('Fatal: Bundled database not found inside installer!');
+        }
+      }
+      
       // Pass the local DB URL to Express
       const env = { 
         ...process.env, 
+        ELECTRON_RUN_AS_NODE: '1',
         DATABASE_URL: `file:${dbPath.replace(/\\/g, '/')}`,
         PORT: '3001',
         JWT_SECRET: 'local-offline-secret-key-tms'
       };
-      
-      // Run Prisma migrations on startup
-      try {
-        execSync(`npx prisma migrate deploy --schema="${path.join(__dirname, '../server/prisma/schema.prisma')}"`, { env });
-      } catch (e) {
-        console.error('Migration failed during startup:', e.message);
-      }
 
       expressProcess = spawn(process.execPath, [serverScript], { env, stdio: 'inherit' });
       
