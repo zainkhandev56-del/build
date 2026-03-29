@@ -4,7 +4,9 @@ const { authMiddleware, adminOnly } = require('../middleware/auth');
 const path = require('path');
 const fs = require('fs');
 
-const DB_PATH = path.resolve(__dirname, '../../prisma/tms.db');
+const DB_PATH = process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('file:')
+  ? process.env.DATABASE_URL.replace('file:', '')
+  : path.resolve(__dirname, '../../prisma/tms.db');
 
 // POST /api/backup/create — Create SQLite file backup
 router.post('/create', authMiddleware, adminOnly, async (req, res) => {

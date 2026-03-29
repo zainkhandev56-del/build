@@ -50,14 +50,16 @@ app.listen(PORT, () => {
   cron.schedule('59 23 * * *', async () => {
     try {
       const dbUrl = process.env.DATABASE_URL;
+      const dbPath = dbUrl.startsWith('file:') ? dbUrl.replace('file:', '') : path.resolve(__dirname, '../../prisma/tms.db');
+      
       const backupDir = process.env.AUTO_BACKUP_PATH || path.resolve(__dirname, '../../backups');
       if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const fileName = `tms_auto_backup_${timestamp}.sql`;
+      const fileName = `tms_auto_backup_${timestamp}.db`;
       const fullPath = path.join(backupDir, fileName);
 
-      execSync(`pg_dump "${dbUrl}" > "${fullPath}"`);
+      fs.copyFileSync(dbPath, fullPath);
       const stats = fs.statSync(fullPath);
       const sizeMb = parseFloat((stats.size / (1024 * 1024)).toFixed(2));
 
