@@ -69,6 +69,7 @@ function startServices() {
         resolve();
       } catch(err) {
         console.error("Express boot error:", err);
+        dialog.showErrorBox('Express Boot Error', `The backend server threw a fatal exception on startup:\n\n${err.stack || err.message}`);
         reject(err);
       }
 

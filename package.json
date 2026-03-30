@@ -30,7 +30,7 @@
       "package.json"
     ],
     "asarUnpack": [
-      "server/.cache/puppeteer/**/*"
+      "server/**/*"
     ],
     "win": {
       "target": "nsis"
