@@ -27,6 +27,7 @@
       "desktop_app/**/*",
       "server/**/*",
       "client/dist/**/*",
+      "server/node_modules/**/*",
       "package.json"
     ],
     "asarUnpack": [
