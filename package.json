@@ -28,6 +28,7 @@
       "server/**/*",
       "client/dist/**/*",
       "server/node_modules/**/*",
+      "node_modules/.prisma/**/*",
       "package.json"
     ],
     "asarUnpack": [
