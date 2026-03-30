@@ -36,8 +36,13 @@ jobs:
           npx prisma db push --accept-data-loss
           npx prisma db seed
           
-      - name: Fix Prisma Module Hoisting
-        run: cp -R server/node_modules/.prisma node_modules/
+      - name: Generate Prisma Client in Root
+        run: npx prisma generate --schema=server/prisma/schema.prisma
+
+      - name: Copy Prisma Binaries 
+        run: |
+          cp -R server/node_modules/.prisma node_modules/ || true
+          cp -R server/node_modules/@prisma/client node_modules/@prisma/ || true
         shell: bash
           
       - name: Build client (Vite)
