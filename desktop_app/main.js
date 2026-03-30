@@ -98,4 +98,5 @@ app.on('window-all-closed', () => {
 // Cleanup processes on exit
 app.on('will-quit', () => {
   if (expressProcess) expressProcess.kill();
-});
+});  
+     
