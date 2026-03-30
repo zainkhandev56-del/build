@@ -6,7 +6,6 @@ const fs = require('fs');
 const isDev = !app.isPackaged;
 
 let mainWindow;
-let expressProcess;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -58,18 +57,20 @@ function startServices() {
         }
       }
       
-      // Pass the local DB URL to Express
-      const env = { 
-        ...process.env, 
-        ELECTRON_RUN_AS_NODE: '1',
-        DATABASE_URL: `file:${dbPath.replace(/\\/g, '/')}`,
-        PORT: '3001',
-        JWT_SECRET: 'local-offline-secret-key-tms'
-      };
+      // Pass the local DB URL directly into process.env so the server can read it
+      process.env.DATABASE_URL = `file:${dbPath.replace(/\\/g, '/')}`;
+      process.env.PORT = '3001';
+      process.env.JWT_SECRET = 'local-offline-secret-key-tms';
 
-      expressProcess = spawn(process.execPath, [serverScript], { env, stdio: 'inherit' });
-      
-      resolve();
+      // Boot the Express API server natively inside the Electron process
+      // This is necessary because spawned child processes cannot execute files inside a packaged .asar archive!
+      try {
+        require('../server/src/index.js');
+        resolve();
+      } catch(err) {
+        console.error("Express boot error:", err);
+        reject(err);
+      }
 
     } catch (err) {
       dialog.showErrorBox('Startup Error', `Failed to start backend services: ${err.message}`);
@@ -97,6 +98,5 @@ app.on('window-all-closed', () => {
 
 // Cleanup processes on exit
 app.on('will-quit', () => {
-  if (expressProcess) expressProcess.kill();
-});  
-     
+  console.log('TMS Desktop closing...');
+});
