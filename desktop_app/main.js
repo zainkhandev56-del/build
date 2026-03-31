@@ -32,6 +32,48 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+
+  // Create a custom menu to avoid Windows 11 hidden folder friction
+  const { Menu } = require('electron');
+  const template = [
+    {
+      label: 'Tools',
+      submenu: [
+        {
+          label: 'Factory Reset Database',
+          click: async () => {
+            const response = await dialog.showMessageBox(mainWindow, {
+              type: 'warning',
+              buttons: ['Cancel', 'Yes, Format Database'],
+              title: 'Factory Reset',
+              message: 'Are you sure you want to FORMAT the database? This perfectly restores all master data and wipes all custom records.'
+            });
+            if (response.response === 1) {
+              try {
+                const fs = require('fs');
+                const dbPath = path.join(app.getPath('userData'), 'tms.db');
+                const bundledDb = path.join(__dirname, '../server/prisma/tms.db');
+                if (fs.existsSync(bundledDb)) {
+                  fs.copyFileSync(bundledDb, dbPath);
+                  dialog.showMessageBoxSync({ message: 'Database reset successful! The application will now restart with fresh Data.', type: 'info' });
+                  app.relaunch();
+                  app.exit();
+                } else {
+                  dialog.showErrorBox('Error', 'Original pristine database not found inside the installer.');
+                }
+              } catch (e) {
+                dialog.showErrorBox('Error', 'Reset failed: ' + e.message);
+              }
+            }
+          }
+        },
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function startServices() {
