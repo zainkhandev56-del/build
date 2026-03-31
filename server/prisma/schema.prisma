@@ -30,6 +30,8 @@ model City {
   id       Int      @id @default(autoincrement())
   name     String
   isActive Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   generalRates  GeneralRate[]
   partyRates    PartyRate[]
@@ -44,6 +46,8 @@ model Party {
   name     String
   contact  String?
   isActive Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   partyRates PartyRate[]
   bilties    Bilty[]
@@ -56,6 +60,8 @@ model Item {
   name     String
   chargeBy String   @default("QTY") @map("charge_by")
   isActive Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   generalRates GeneralRate[]
   partyRates   PartyRate[]
@@ -121,6 +127,8 @@ model Vehicle {
   vehicleNumber String  @map("vehicle_number")
   driverName    String? @map("driver_name")
   isActive      Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   vouchers Voucher[]
 

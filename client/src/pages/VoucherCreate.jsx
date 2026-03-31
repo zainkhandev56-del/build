@@ -29,8 +29,13 @@ export default function VoucherCreate() {
   useEffect(() => {
     if (form.cityId) {
       biltiesAPI.list({ unassigned: 'true', cityId: form.cityId })
-        .then(res => setUnassignedBilties(res.data))
+        .then(res => {
+          const d = res.data?.data || res.data;
+          setUnassignedBilties(Array.isArray(d) ? d : []);
+        })
         .catch(() => setUnassignedBilties([]));
+    } else {
+      setUnassignedBilties([]);
     }
   }, [form.cityId]);
 
