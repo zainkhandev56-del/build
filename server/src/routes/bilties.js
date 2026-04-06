@@ -3,27 +3,24 @@ const prisma = require('../db');
 const { authMiddleware, adminOnly } = require('../middleware/auth');
 const { logAudit } = require('./audit');
 
-// ─── Rate Lookup (same as rates.js) ───
+// ─── Rate Lookup ───
 async function lookupRate(cityId, itemId, partyId) {
   if (partyId) {
-    const partyRate = await prisma.partyRate.findFirst({
-      where: { partyId, cityId, itemId },
-    });
-    if (partyRate) return { rentRate: partyRate.rentRate, laborRate: partyRate.laborRate };
+    const party = await prisma.party.findUnique({ where: { id: partyId } });
+    if (party && (party.rent > 0 || party.labor > 0)) {
+      return { rentRate: party.rent, laborRate: party.labor };
+    }
   }
-  const generalRate = await prisma.generalRate.findFirst({
-    where: { cityId, itemId },
-  });
+  const generalRate = await prisma.generalRate.findFirst({ where: { cityId, itemId } });
   if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate };
   return { rentRate: 0, laborRate: 0 };
 }
 
-// GET /api/bilties — List bilties with filters
+// GET /api/bilties
 router.get('/', async (req, res) => {
   try {
     const { cityId, partyId, dateFrom, dateTo, search, unassigned, page = 1, limit = 15 } = req.query;
     const where = {};
-
     if (cityId) where.cityId = parseInt(cityId);
     if (partyId) where.partyId = parseInt(partyId);
     if (search) where.biltyNumber = { contains: search };
@@ -40,24 +37,16 @@ router.get('/', async (req, res) => {
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const take = parseInt(limit);
-
     const [total, bilties] = await prisma.$transaction([
       prisma.bilty.count({ where }),
       prisma.bilty.findMany({
         where,
         include: { city: true, party: true, item: true, voucher: true },
         orderBy: { biltyDate: 'desc' },
-        skip,
-        take,
+        skip, take,
       })
     ]);
-
-    res.json({
-      data: bilties,
-      total,
-      page: parseInt(page),
-      totalPages: Math.ceil(total / take)
-    });
+    res.json({ data: bilties, total, page: parseInt(page), totalPages: Math.ceil(total / take) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch bilties.' });
@@ -78,40 +67,65 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// POST /api/bilties — Create bilty with auto-calculated rent & labor
+// POST /api/bilties — Create bilty (accepts direct rent/labor override)
 router.post('/', async (req, res) => {
   try {
-    const { biltyNumber, biltyDate, cityId, partyId, itemId, quantity, weight, biltyCharges, tt, advance } = req.body;
+    let { biltyNumber, biltyDate, cityId, partyId, itemId, itemName, quantity, 
+          rent, labor, biltyCharges, tt, advance, commission, subCity, voucherId } = req.body;
 
     if (!biltyNumber || !cityId || !partyId || !itemId) {
       return res.status(400).json({ error: 'biltyNumber, cityId, partyId, itemId required.' });
     }
 
-    // Lookup rate and calculate
-    const rate = await lookupRate(cityId, itemId, partyId);
-    const item = await prisma.item.findUnique({ where: { id: itemId } });
+    // Same-day bilty number uniqueness check
+    const biltyDateObj = biltyDate ? new Date(biltyDate) : new Date();
+    const dayStart = new Date(biltyDateObj);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(biltyDateObj);
+    dayEnd.setHours(23, 59, 59, 999);
 
-    let calculatedRent = 0;
-    let calculatedLabor = 0;
-    const chargeQty = item.chargeBy === 'WEIGHT' ? (weight || 0) : (quantity || 0);
+    const duplicate = await prisma.bilty.findFirst({
+      where: {
+        biltyNumber: biltyNumber,
+        biltyDate: { gte: dayStart, lte: dayEnd }
+      }
+    });
+    if (duplicate) {
+      return res.status(400).json({ error: `Bilty Number "${biltyNumber}" already used today. Same number can be reused on a different date.` });
+    }
 
-    calculatedRent = parseFloat((chargeQty * parseFloat(rate.rentRate)).toFixed(2));
-    calculatedLabor = parseFloat((chargeQty * parseFloat(rate.laborRate)).toFixed(2));
+    // Auto-calculate rent/labor from rates if not provided
+    const item = await prisma.item.findUnique({ where: { id: parseInt(itemId) } });
+    if (!item) return res.status(400).json({ error: 'Item not found.' });
+
+    const qty = parseInt(quantity) || 0;
+    
+    let finalRent = rent !== undefined && rent !== '' ? parseInt(rent) : null;
+    let finalLabor = labor !== undefined && labor !== '' ? parseInt(labor) : null;
+
+    // If rent/labor NOT provided by user, auto-calculate
+    if (finalRent === null || finalLabor === null) {
+      const rate = await lookupRate(parseInt(cityId), parseInt(itemId), parseInt(partyId));
+      if (finalRent === null) finalRent = qty * parseInt(rate.rentRate || 0);
+      if (finalLabor === null) finalLabor = qty * parseInt(rate.laborRate || 0);
+    }
 
     const bilty = await prisma.bilty.create({
       data: {
         biltyNumber,
-        biltyDate: biltyDate ? new Date(biltyDate) : new Date(),
-        cityId,
-        partyId,
-        itemId,
-        quantity: quantity || 0,
-        weight: weight || null,
-        rent: calculatedRent,
-        labor: calculatedLabor,
-        biltyCharges: biltyCharges || 0,
-        tt: tt || 0,
-        advance: advance || 0,
+        biltyDate: biltyDateObj,
+        cityId: parseInt(cityId),
+        partyId: parseInt(partyId),
+        itemId: parseInt(itemId),
+        quantity: qty,
+        rent: finalRent,
+        labor: finalLabor,
+        biltyCharges: parseInt(biltyCharges) || 0,
+        tt: parseInt(tt) || 0,
+        advance: parseInt(advance) || 0,
+        commission: parseInt(commission) || 0,
+        subCity: subCity || null,
+        voucherId: voucherId ? parseInt(voucherId) : null,
       },
       include: { city: true, party: true, item: true },
     });
@@ -119,67 +133,49 @@ router.post('/', async (req, res) => {
     res.status(201).json(bilty);
   } catch (err) {
     console.error(err);
-    if (err.code === 'P2002') return res.status(400).json({ error: 'Bilty Number already exists.' });
     res.status(500).json({ error: 'Failed to create bilty.' });
   }
 });
 
-// PUT /api/bilties/:id — Edit bilty (only if not assigned to voucher, unless Admin)
+// PUT /api/bilties/:id — Edit bilty
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
-    if (existing.voucherId && req.user.role !== 'ADMIN') {
-      return res.status(400).json({ error: 'Cannot edit bilty already assigned to a voucher.' });
-    }
 
-    const { biltyNumber, biltyDate, cityId, partyId, itemId, quantity, weight, biltyCharges, tt, advance } = req.body;
+    const { biltyNumber, quantity, rent, labor, biltyCharges, tt, advance, commission, subCity, partyId, itemId } = req.body;
 
-    // Recalculate if rate-relevant fields changed
-    const cId = cityId || existing.cityId;
-    const pId = partyId || existing.partyId;
-    const iId = itemId || existing.itemId;
-    const rate = await lookupRate(cId, iId, pId);
-    const item = await prisma.item.findUnique({ where: { id: iId } });
-    const qty = quantity !== undefined ? quantity : existing.quantity;
-    const wt = weight !== undefined ? weight : existing.weight;
-    const chargeQty = item.chargeBy === 'WEIGHT' ? (wt || 0) : (qty || 0);
+    const updateData = {};
+    if (biltyNumber !== undefined) updateData.biltyNumber = biltyNumber;
+    if (quantity !== undefined) updateData.quantity = parseInt(quantity) || 0;
+    if (rent !== undefined) updateData.rent = parseInt(rent) || 0;
+    if (labor !== undefined) updateData.labor = parseInt(labor) || 0;
+    if (biltyCharges !== undefined) updateData.biltyCharges = parseInt(biltyCharges) || 0;
+    if (tt !== undefined) updateData.tt = parseInt(tt) || 0;
+    if (advance !== undefined) updateData.advance = parseInt(advance) || 0;
+    if (commission !== undefined) updateData.commission = parseInt(commission) || 0;
+    if (subCity !== undefined) updateData.subCity = subCity || null;
+    if (partyId !== undefined) updateData.partyId = parseInt(partyId);
+    if (itemId !== undefined) updateData.itemId = parseInt(itemId);
 
     const bilty = await prisma.bilty.update({
       where: { id: parseInt(req.params.id) },
-      data: {
-        ...(biltyNumber !== undefined && { biltyNumber }),
-        ...(biltyDate !== undefined && { biltyDate: new Date(biltyDate) }),
-        ...(cityId !== undefined && { cityId }),
-        ...(partyId !== undefined && { partyId }),
-        ...(itemId !== undefined && { itemId }),
-        ...(quantity !== undefined && { quantity }),
-        ...(weight !== undefined && { weight }),
-        rent: parseFloat((chargeQty * parseFloat(rate.rentRate)).toFixed(2)),
-        labor: parseFloat((chargeQty * parseFloat(rate.laborRate)).toFixed(2)),
-        ...(biltyCharges !== undefined && { biltyCharges }),
-        ...(tt !== undefined && { tt }),
-        ...(advance !== undefined && { advance }),
-      },
+      data: updateData,
       include: { city: true, party: true, item: true },
     });
-
     res.json(bilty);
   } catch (err) {
     console.error(err);
-    if (err.code === 'P2002') return res.status(400).json({ error: 'Bilty Number already exists.' });
     res.status(500).json({ error: 'Failed to update bilty.' });
   }
 });
 
-// PUT /api/bilties/:id/cancel — Cancel bilty (Admin only)
+// PUT /api/bilties/:id/cancel
 router.put('/:id/cancel', authMiddleware, adminOnly, async (req, res) => {
   try {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
-    if (existing.voucherId) {
-      return res.status(400).json({ error: 'Cannot cancel bilty while attached to a voucher. Detach it first.' });
-    }
+    if (existing.voucherId) return res.status(400).json({ error: 'Cannot cancel bilty while attached to a voucher.' });
 
     const { cancelReason } = req.body;
     const bilty = await prisma.bilty.update({
@@ -189,7 +185,6 @@ router.put('/:id/cancel', authMiddleware, adminOnly, async (req, res) => {
     await logAudit('CANCEL', 'BILTY', existing.id, `Cancelled: ${cancelReason || 'Cancelled by admin'}`, req.user.username);
     res.json(bilty);
   } catch (err) {
-    console.error(err);
     res.status(500).json({ error: 'Failed to cancel bilty.' });
   }
 });

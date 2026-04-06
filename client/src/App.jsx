@@ -1,11 +1,10 @@
 import { HashRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { 
-  LayoutDashboard, FilePlus, FileText, ReceiptText, FolderOpen, 
-  Tag, Database, Wallet, HardDrive, Lock, Unlock, Truck, Settings, Activity, Eye, EyeOff
+  LayoutDashboard, FileText, ReceiptText, FolderOpen, 
+  Tag, Database, Wallet, HardDrive, Lock, Unlock, Truck, Settings, Activity, Eye, EyeOff, Search
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
-import BiltyEntry from './pages/BiltyEntry';
 import BiltyList from './pages/BiltyList';
 import VoucherCreate from './pages/VoucherCreate';
 import VoucherDetail from './pages/VoucherDetail';
@@ -26,10 +25,8 @@ function App() {
   const [adminError, setAdminError] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
 
-  // Auto-lock admin session after 15 mins of inactivity
   useEffect(() => {
     let timeoutId;
-
     const resetTimer = () => {
       clearTimeout(timeoutId);
       if (isAdmin) {
@@ -40,7 +37,6 @@ function App() {
         }, 15 * 60 * 1000);
       }
     };
-
     if (isAdmin) {
       resetTimer();
       window.addEventListener('mousemove', resetTimer);
@@ -48,7 +44,6 @@ function App() {
       window.addEventListener('click', resetTimer);
       window.addEventListener('scroll', resetTimer);
     }
-
     return () => {
       clearTimeout(timeoutId);
       window.removeEventListener('mousemove', resetTimer);
@@ -84,37 +79,33 @@ function App() {
     <HashRouter>
       <div className="app">
         <nav className="sidebar">
-          <div
-            className="logo"
-            title={isAdmin ? 'Admin Mode Active' : 'TMS Application'}
-          >
+          <div className="logo" title={isAdmin ? 'Admin Mode Active' : 'TMS Application'}>
             <div className="logo-icon"><Truck size={24} /></div>
             <span className="logo-text">TMS</span>
             {isAdmin && <span className="admin-badge">ADMIN</span>}
           </div>
 
+          {/* ─── Operator Section ─── */}
           <div className="nav-section">
             <div className="nav-label">Operations</div>
-            <NavLink to="/" end className="nav-link">
-              <span className="nav-icon"><LayoutDashboard size={18} /></span> Dashboard
-            </NavLink>
-            <NavLink to="/bilty/new" className="nav-link">
-              <span className="nav-icon"><FilePlus size={18} /></span> New Bilty
-            </NavLink>
-            <NavLink to="/bilties" className="nav-link">
-              <span className="nav-icon"><FileText size={18} /></span> Bilty List
-            </NavLink>
             <NavLink to="/voucher/new" className="nav-link">
-              <span className="nav-icon"><ReceiptText size={18} /></span> New Voucher
+              <span className="nav-icon"><ReceiptText size={18} /></span> Generate Voucher
             </NavLink>
             <NavLink to="/vouchers" className="nav-link">
               <span className="nav-icon"><FolderOpen size={18} /></span> Vouchers
             </NavLink>
           </div>
 
+          {/* ─── Admin Section ─── */}
           {isAdmin && (
             <div className="nav-section">
               <div className="nav-label">Admin</div>
+              <NavLink to="/dashboard" className="nav-link">
+                <span className="nav-icon"><LayoutDashboard size={18} /></span> Dashboard
+              </NavLink>
+              <NavLink to="/bilties" className="nav-link">
+                <span className="nav-icon"><FileText size={18} /></span> Bilty List
+              </NavLink>
               <NavLink to="/admin/rates" className="nav-link">
                 <span className="nav-icon"><Tag size={18} /></span> Rates
               </NavLink>
@@ -154,15 +145,14 @@ function App() {
 
         <main className="content">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/bilty/new" element={<BiltyEntry />} />
-            <Route path="/bilty/edit/:id" element={<BiltyEntry />} />
-            <Route path="/bilties" element={<BiltyList />} />
+            <Route path="/" element={isAdmin ? <Navigate to="/dashboard" /> : <Navigate to="/vouchers" />} />
             <Route path="/voucher/new" element={<VoucherCreate />} />
-            <Route path="/vouchers" element={<VoucherList />} />
-            <Route path="/voucher/:id" element={<VoucherDetail />} />
+            <Route path="/vouchers" element={<VoucherList isAdmin={isAdmin} />} />
+            <Route path="/voucher/:id" element={<VoucherDetail isAdmin={isAdmin} />} />
             {isAdmin && (
               <Route element={<ProtectedRoute adminOnly={true} />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/bilties" element={<BiltyList />} />
                 <Route path="/admin/rates" element={<AdminRates />} />
                 <Route path="/admin/master" element={<AdminMaster />} />
                 <Route path="/admin/cash" element={<AdminCash />} />
@@ -175,7 +165,6 @@ function App() {
           </Routes>
         </main>
 
-        {/* Admin Password Modal */}
         {showAdminModal && (
           <div className="modal-overlay" onClick={() => setShowAdminModal(false)}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>

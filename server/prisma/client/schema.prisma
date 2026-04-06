@@ -1,0 +1,218 @@
+// This is your Prisma schema file
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "./client"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth ───
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("OPERATOR")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
+
+// ─── Master Data ───
+
+model City {
+  id        Int      @id @default(autoincrement())
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  generalRates GeneralRate[]
+  vouchers     Voucher[]
+  bilties      Bilty[]
+  parties      Party[]
+
+  @@map("cities")
+}
+
+model Party {
+  id        Int      @id @default(autoincrement())
+  name      String
+  cityId    Int      @map("city_id")
+  itemId    Int?     @map("item_id")
+  rent      Int      @default(0)
+  labor     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  city    City    @relation(fields: [cityId], references: [id])
+  item    Item?   @relation(fields: [itemId], references: [id])
+  bilties Bilty[]
+
+  @@map("parties")
+}
+
+model Item {
+  id        Int      @id @default(autoincrement())
+  name      String
+  chargeBy  String   @default("QTY") @map("charge_by")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  generalRates GeneralRate[]
+  bilties      Bilty[]
+  rateHistory  RateHistory[]
+  parties      Party[]
+
+  @@map("items")
+}
+
+// ─── Rates ───
+
+model GeneralRate {
+  id        Int @id @default(autoincrement())
+  cityId    Int @map("city_id")
+  itemId    Int @map("item_id")
+  rentRate  Int @default(0) @map("rent_rate")
+  laborRate Int @default(0) @map("labor_rate")
+
+  city City @relation(fields: [cityId], references: [id])
+  item Item @relation(fields: [itemId], references: [id])
+
+  @@unique([cityId, itemId])
+  @@map("general_rates")
+}
+
+model RateHistory {
+  id        Int      @id @default(autoincrement())
+  itemId    Int      @map("item_id")
+  cityId    Int      @map("city_id")
+  partyId   Int?     @map("party_id")
+  oldRent   Int      @default(0) @map("old_rent")
+  newRent   Int      @default(0) @map("new_rent")
+  oldLabor  Int      @default(0) @map("old_labor")
+  newLabor  Int      @default(0) @map("new_labor")
+  changedBy String   @map("changed_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  item Item @relation(fields: [itemId], references: [id])
+
+  @@map("rate_history")
+}
+
+// ─── Operations ───
+
+model Voucher {
+  id                Int      @id @default(autoincrement())
+  voucherDate       DateTime @default(now()) @map("voucher_date")
+  vehicleNumber     String   @map("vehicle_number")
+  driverName        String?  @map("driver_name")
+  cityId            Int      @map("city_id")
+  status            String   @default("OPEN")
+  isPaid            Boolean  @default(false) @map("is_paid")
+  totalRent         Int      @default(0) @map("total_rent")
+  totalLabor        Int      @default(0) @map("total_labor")
+  totalBiltyCharges Int      @default(0) @map("total_bilty_charges")
+  totalTt           Int      @default(0) @map("total_tt")
+  totalAdvance      Int      @default(0) @map("total_advance")
+  totalCommission   Int      @default(0) @map("total_commission")
+  deliveryCharges   Int      @default(0) @map("delivery_charges")
+  vehicleRent       Int      @default(0) @map("vehicle_rent")
+  grandTotal        Int      @default(0) @map("grand_total")
+  cancelReason      String?  @map("cancel_reason")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  city         City          @relation(fields: [cityId], references: [id])
+  bilties      Bilty[]
+  cashRecovery CashRecovery?
+
+  @@map("vouchers")
+}
+
+model Bilty {
+  id           Int      @id @default(autoincrement())
+  biltyNumber  String   @map("bilty_number")
+  biltyDate    DateTime @default(now()) @map("bilty_date")
+  voucherId    Int?     @map("voucher_id")
+  cityId       Int      @map("city_id")
+  partyId      Int      @map("party_id")
+  itemId       Int      @map("item_id")
+  subCity      String?  @map("sub_city")
+  quantity     Int      @default(0)
+  rent         Int      @default(0)
+  labor        Int      @default(0)
+  biltyCharges Int      @default(0) @map("bilty_charges")
+  tt           Int      @default(0)
+  advance      Int      @default(0)
+  commission   Int      @default(0)
+  status       String   @default("OPEN")
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  voucher Voucher? @relation(fields: [voucherId], references: [id])
+  city    City     @relation(fields: [cityId], references: [id])
+  party   Party    @relation(fields: [partyId], references: [id])
+  item    Item     @relation(fields: [itemId], references: [id])
+
+  @@map("bilties")
+}
+
+// ─── Finance ───
+
+model CashRecovery {
+  id             Int      @id @default(autoincrement())
+  voucherId      Int      @unique @map("voucher_id")
+  expectedAmount Int      @default(0) @map("expected_amount")
+  receivedAmount Int      @default(0) @map("received_amount")
+  remaining      Int      @default(0)
+  status         String   @default("PENDING")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  voucher  Voucher       @relation(fields: [voucherId], references: [id])
+  payments CashPayment[]
+
+  @@map("cash_recovery")
+}
+
+model CashPayment {
+  id            Int      @id @default(autoincrement())
+  recoveryId    Int      @map("recovery_id")
+  amount        Int      @default(0)
+  paymentDate   DateTime @default(now()) @map("payment_date")
+  paymentMethod String?  @map("payment_method")
+  remarks       String?
+
+  recovery CashRecovery @relation(fields: [recoveryId], references: [id])
+
+  @@map("cash_payments")
+}
+
+// ─── System ───
+
+model BackupLog {
+  id         Int      @id @default(autoincrement())
+  backupPath String   @map("backup_path")
+  takenAt    DateTime @default(now()) @map("taken_at")
+  sizeMb     Decimal  @default(0) @map("size_mb")
+
+  @@map("backup_logs")
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  action      String
+  entity      String
+  entityId    Int?     @map("entity_id")
+  details     String?
+  performedBy String   @map("performed_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}

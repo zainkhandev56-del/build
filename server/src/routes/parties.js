@@ -3,7 +3,6 @@ const prisma = require('../db');
 const { authMiddleware, adminOnly } = require('../middleware/auth');
 const { logAudit } = require('./audit');
 
-
 // GET /api/parties
 router.get('/', async (req, res) => {
   try {
@@ -11,12 +10,15 @@ router.get('/', async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
     
-    const whereClause = req.query.all ? {} : { isActive: true };
+    const whereClause = {};
+    if (req.query.cityId) whereClause.cityId = parseInt(req.query.cityId);
+    if (req.query.itemId) whereClause.itemId = parseInt(req.query.itemId);
 
     if (req.query.paginate === 'false') {
       const parties = await prisma.party.findMany({
         where: whereClause,
-        orderBy: { name: 'asc' },
+        include: { city: true, item: true },
+        orderBy: [{ cityId: 'asc' }, { name: 'asc' }],
       });
       return res.json({ data: parties, total: parties.length, page: 1, limit: parties.length });
     }
@@ -24,9 +26,10 @@ router.get('/', async (req, res) => {
     const [data, total] = await Promise.all([
       prisma.party.findMany({
         where: whereClause,
+        include: { city: true, item: true },
         skip,
         take: limit,
-        orderBy: { name: 'asc' },
+        orderBy: [{ cityId: 'asc' }, { name: 'asc' }],
       }),
       prisma.party.count({ where: whereClause })
     ]);
@@ -36,18 +39,36 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/parties (admin)
-router.post('/', authMiddleware, adminOnly, async (req, res) => {
+// POST /api/parties — Create party (allow non-admin for on-the-fly creation)
+router.post('/', async (req, res) => {
   try {
-    let { name, contact } = req.body;
+    let { name, cityId, itemId, rent, labor } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Party name required.' });
     name = name.trim();
-    if (contact && typeof contact === 'string') contact = contact.trim();
+    if (!cityId) return res.status(400).json({ error: 'City is required for a party.' });
 
-    const party = await prisma.party.create({ data: { name, contact } });
-    await logAudit('CREATE', 'PARTY', party.id, `Created party: ${party.name}`, req.user.username);
+    // Case-insensitive duplicate check within same city
+    const existing = await prisma.party.findFirst({
+      where: {
+        cityId: parseInt(cityId),
+        name: { equals: name, mode: 'insensitive' }
+      }
+    });
+    if (existing) return res.json(existing); // Return existing party silently for on-the-fly usage
+
+    const party = await prisma.party.create({ 
+      data: {
+        name,
+        cityId: parseInt(cityId),
+        itemId: itemId ? parseInt(itemId) : null,
+        rent: rent ? parseInt(rent) : 0,
+        labor: labor ? parseInt(labor) : 0
+      },
+      include: { city: true, item: true }
+    });
     res.status(201).json(party);
   } catch (err) {
+    console.error(err);
     res.status(500).json({ error: 'Failed to create party.' });
   }
 });
@@ -55,31 +76,33 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
 // PUT /api/parties/:id (admin)
 router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
-    let { name, contact, isActive } = req.body;
+    let { name, cityId, itemId, rent, labor } = req.body;
+    
+    const updateData = {};
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Valid party name required.' });
-      name = name.trim();
+      updateData.name = name.trim();
     }
-    if (contact !== undefined && typeof contact === 'string') contact = contact.trim();
+    if (cityId !== undefined) updateData.cityId = parseInt(cityId);
+    if (itemId !== undefined) updateData.itemId = itemId ? parseInt(itemId) : null;
+    if (rent !== undefined) updateData.rent = parseInt(rent) || 0;
+    if (labor !== undefined) updateData.labor = parseInt(labor) || 0;
 
     const party = await prisma.party.update({
       where: { id: parseInt(req.params.id) },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(contact !== undefined && { contact }),
-        ...(isActive !== undefined && { isActive }),
-      },
+      data: updateData,
+      include: { city: true, item: true }
     });
+    
     const changes = [];
-    if (name !== undefined) changes.push(`Name changed to ${name}`);
-    if (isActive !== undefined) changes.push(`Status changed to ${isActive ? 'Active' : 'Deactive'}`);
-    await logAudit('UPDATE', 'PARTY', party.id, changes.join(' | ') || 'Updated details', req.user.username);
+    if (name !== undefined) changes.push(`Name: ${name}`);
+    if (rent !== undefined || labor !== undefined) changes.push(`Rates updated`);
+    
+    await logAudit('UPDATE', 'PARTY', party.id, changes.join(' | ') || 'Updated', req.user.username);
     res.json(party);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update party.' });
   }
 });
-
-
 
 module.exports = router;

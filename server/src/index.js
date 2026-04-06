@@ -20,7 +20,6 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/cities', require('./routes/cities'));
 app.use('/api/parties', require('./routes/parties'));
 app.use('/api/items', require('./routes/items'));
-app.use('/api/vehicles', require('./routes/vehicles'));
 app.use('/api/rates', require('./routes/rates'));
 app.use('/api/bilties', require('./routes/bilties'));
 app.use('/api/vouchers', require('./routes/vouchers'));

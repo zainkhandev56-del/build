@@ -3,46 +3,39 @@ const prisma = require('../db');
 const { authMiddleware, adminOnly } = require('../middleware/auth');
 const { logAudit } = require('./audit');
 
-
 // ─── Rate Lookup Helper ───
-// Priority: party_rate (party+city+item) → general_rate (city+item) → null
 async function lookupRate(cityId, itemId, partyId) {
-  // 1. Try party-specific rate
   if (partyId) {
-    const partyRate = await prisma.partyRate.findFirst({
-      where: { partyId, cityId, itemId },
-    });
-    if (partyRate) return { rentRate: partyRate.rentRate, laborRate: partyRate.laborRate, source: 'party' };
+    const party = await prisma.party.findUnique({ where: { id: partyId } });
+    if (party && (party.rent > 0 || party.labor > 0)) {
+      return { rentRate: party.rent, laborRate: party.labor, source: 'party' };
+    }
   }
-
-  // 2. Fallback to general rate
-  const generalRate = await prisma.generalRate.findFirst({
-    where: { cityId, itemId },
-  });
+  const generalRate = await prisma.generalRate.findFirst({ where: { cityId, itemId } });
   if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, source: 'general' };
-
   return null;
 }
 
-// GET /api/rates/lookup?cityId=&itemId=&partyId= — Lookup rate
+// GET /api/rates/lookup
 router.get('/lookup', async (req, res) => {
   try {
     const { cityId, itemId, partyId } = req.query;
     if (!cityId || !itemId) return res.status(400).json({ error: 'cityId and itemId required.' });
-
     const rate = await lookupRate(parseInt(cityId), parseInt(itemId), partyId ? parseInt(partyId) : null);
-    if (!rate) return res.status(404).json({ error: 'No rate found.' });
-
+    if (!rate) return res.json({ rentRate: 0, laborRate: 0, source: 'none' });
     res.json(rate);
   } catch (err) {
     res.status(500).json({ error: 'Rate lookup failed.' });
   }
 });
 
-// GET /api/rates/general — List all general rates
+// GET /api/rates/general
 router.get('/general', async (req, res) => {
   try {
+    const where = {};
+    if (req.query.cityId) where.cityId = parseInt(req.query.cityId);
     const rates = await prisma.generalRate.findMany({
+      where,
       include: { city: true, item: true },
       orderBy: [{ city: { name: 'asc' } }, { item: { name: 'asc' } }],
     });
@@ -52,92 +45,102 @@ router.get('/general', async (req, res) => {
   }
 });
 
-// POST /api/rates/general (admin)
+// POST /api/rates/general — Create NEW rate (blocks if exists)
 router.post('/general', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { cityId, itemId, rentRate, laborRate } = req.body;
     
     const existing = await prisma.generalRate.findUnique({
-      where: { cityId_itemId: { cityId, itemId } }
+      where: { cityId_itemId: { cityId: parseInt(cityId), itemId: parseInt(itemId) } }
     });
     
-    const rate = await prisma.generalRate.upsert({
-      where: { cityId_itemId: { cityId, itemId } },
-      update: { rentRate, laborRate },
-      create: { cityId, itemId, rentRate, laborRate },
+    if (existing) {
+      return res.status(409).json({ error: 'Rate already exists for this City+Item. Use Edit button to modify.' });
+    }
+
+    const rate = await prisma.generalRate.create({
+      data: { 
+        cityId: parseInt(cityId), 
+        itemId: parseInt(itemId), 
+        rentRate: parseInt(rentRate) || 0, 
+        laborRate: parseInt(laborRate) || 0 
+      },
+      include: { city: true, item: true }
     });
+
+    await logAudit('RATE_SET', 'GENERAL_RATE', rate.id, `Created rate for City ${cityId}, Item ${itemId}`, req.user.username);
+    res.status(201).json(rate);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create rate.' });
+  }
+});
+
+// PUT /api/rates/general/:id — Edit existing rate
+router.put('/general/:id', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const { rentRate, laborRate } = req.body;
+    const id = parseInt(req.params.id);
     
-    if (existing && (parseFloat(existing.rentRate) !== parseFloat(rentRate) || parseFloat(existing.laborRate) !== parseFloat(laborRate))) {
+    const existing = await prisma.generalRate.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Rate not found.' });
+
+    const rate = await prisma.generalRate.update({
+      where: { id },
+      data: { rentRate: parseInt(rentRate) || 0, laborRate: parseInt(laborRate) || 0 },
+      include: { city: true, item: true }
+    });
+
+    // Log history if changed
+    if (existing.rentRate !== rate.rentRate || existing.laborRate !== rate.laborRate) {
       await prisma.rateHistory.create({
         data: {
-          itemId, cityId, partyId: null,
-          oldRent: existing.rentRate, newRent: rentRate,
-          oldLabor: existing.laborRate, newLabor: laborRate,
+          itemId: existing.itemId, cityId: existing.cityId, partyId: null,
+          oldRent: existing.rentRate, newRent: rate.rentRate,
+          oldLabor: existing.laborRate, newLabor: rate.laborRate,
           changedBy: req.user.username
         }
       });
     }
 
-    await logAudit('RATE_SET', 'GENERAL_RATE', null, `Set general rate for City ${cityId}, Item ${itemId}`, req.user.username);
+    await logAudit('RATE_UPDATE', 'GENERAL_RATE', rate.id, `Updated rate`, req.user.username);
     res.json(rate);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to set general rate.' });
+    res.status(500).json({ error: 'Failed to update rate.' });
   }
 });
 
-// GET /api/rates/party — List all party-specific rates
+// GET /api/rates/party — Party-specific rates (from Party model)
 router.get('/party', async (req, res) => {
   try {
-    const rates = await prisma.partyRate.findMany({
-      include: { party: true, city: true, item: true },
-      orderBy: [{ party: { name: 'asc' } }, { city: { name: 'asc' } }],
+    const where = { OR: [{ rent: { gt: 0 } }, { labor: { gt: 0 } }] };
+    if (req.query.cityId) where.cityId = parseInt(req.query.cityId);
+    
+    const parties = await prisma.party.findMany({
+      where,
+      include: { city: true, item: true },
+      orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
     });
+    const rates = parties.map(p => ({
+      id: p.id, partyId: p.id, cityId: p.cityId, itemId: p.itemId,
+      rentRate: p.rent, laborRate: p.labor,
+      party: p, city: p.city, item: p.item
+    }));
     res.json(rates);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch party rates.' });
   }
 });
 
-// POST /api/rates/party (admin)
-router.post('/party', authMiddleware, adminOnly, async (req, res) => {
-  try {
-    const { partyId, cityId, itemId, rentRate, laborRate } = req.body;
-    
-    const existing = await prisma.partyRate.findUnique({
-      where: { partyId_cityId_itemId: { partyId, cityId, itemId } }
-    });
-    
-    const rate = await prisma.partyRate.upsert({
-      where: { partyId_cityId_itemId: { partyId, cityId, itemId } },
-      update: { rentRate, laborRate },
-      create: { partyId, cityId, itemId, rentRate, laborRate },
-    });
-    
-    if (existing && (parseFloat(existing.rentRate) !== parseFloat(rentRate) || parseFloat(existing.laborRate) !== parseFloat(laborRate))) {
-      await prisma.rateHistory.create({
-        data: {
-          itemId, cityId, partyId,
-          oldRent: existing.rentRate, newRent: rentRate,
-          oldLabor: existing.laborRate, newLabor: laborRate,
-          changedBy: req.user.username
-        }
-      });
-    }
-
-    await logAudit('RATE_SET', 'PARTY_RATE', null, `Set party rate for Party ${partyId}, City ${cityId}, Item ${itemId}`, req.user.username);
-    res.json(rate);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to set party rate.' });
-  }
-});
-
-// GET /api/rates/history — Admin rate modifications log
+// GET /api/rates/history
 router.get('/history', authMiddleware, adminOnly, async (req, res) => {
   try {
+    const where = {};
+    if (req.query.cityId) where.cityId = parseInt(req.query.cityId);
     const history = await prisma.rateHistory.findMany({
+      where,
       include: { item: true },
       orderBy: { createdAt: 'desc' },
-      take: 100
+      take: 200
     });
     res.json(history);
   } catch (err) {

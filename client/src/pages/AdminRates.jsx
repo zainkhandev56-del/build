@@ -1,192 +1,279 @@
-import { useEffect, useState } from 'react';
-import { ratesAPI, citiesAPI, itemsAPI, partiesAPI } from '../services/api';
+import React, { useEffect, useState, useMemo } from 'react';
+import { ratesAPI, citiesAPI, itemsAPI } from '../services/api';
+import { Activity, Save, Edit, MapPin, Plus } from 'lucide-react';
 import Pagination from '../components/Pagination';
-import { Activity } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export default function AdminRates() {
-  const [tab, setTab] = useState('general');
   const [cities, setCities] = useState([]);
   const [items, setItems] = useState([]);
-  const [parties, setParties] = useState([]);
   const [generalRates, setGeneralRates] = useState([]);
   const [partyRates, setPartyRates] = useState([]);
-  const [form, setForm] = useState({ cityId: '', itemId: '', partyId: '', rentRate: '', laborRate: '' });
+  const [selectedCity, setSelectedCity] = useState(null);
+  
+  const [form, setForm] = useState({ id: null, cityId: '', itemId: '', rentRate: '', laborRate: '' });
+  const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [historyModal, setHistoryModal] = useState({ show: false, logs: [] });
 
-  useEffect(() => {
+  // Pagination for rates table
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [historyModal, setHistoryModal] = useState({ show: false, logs: [] });
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(10);
+
+  useEffect(() => { loadData(); }, []);
+
+  function loadData() {
     Promise.all([
-      citiesAPI.list({ paginate: false }), itemsAPI.list({ paginate: false }), partiesAPI.list({ paginate: false }), 
-      ratesAPI.listGeneral(), ratesAPI.listParty()
-    ])
-      .then(([c, i, p, gr, pr]) => {
-        setCities(c.data.data ? c.data.data.filter(x => x.isActive !== false) : []); 
-        setItems(i.data.data ? i.data.data.filter(x => x.isActive !== false) : []); 
-        setParties(p.data.data ? p.data.data.filter(x => x.isActive !== false) : []);
-        setGeneralRates(gr.data || []); setPartyRates(pr.data || []);
-      })
-      .catch(console.error);
-  }, []);
+      citiesAPI.list({ paginate: false }), 
+      itemsAPI.list({ paginate: false }),
+    ]).then(([c, i]) => {
+      setCities((c.data?.data || []).filter(x => x.isActive !== false));
+      setItems((i.data?.data || []).filter(x => x.isActive !== false));
+    }).catch(console.error);
+  }
+
+  // Load rates when city selected
+  useEffect(() => {
+    if (!selectedCity) { setGeneralRates([]); setPartyRates([]); return; }
+    setCurrentPage(1);
+    Promise.all([
+      ratesAPI.listGeneral({ cityId: selectedCity }),
+      ratesAPI.listParty({ cityId: selectedCity })
+    ]).then(([gr, pr]) => {
+      setGeneralRates(gr.data || []);
+      setPartyRates(pr.data || []);
+    });
+  }, [selectedCity]);
 
   function handleEditClick(rate) {
+    setForm({ id: rate.id, cityId: rate.cityId, itemId: rate.itemId, rentRate: rate.rentRate, laborRate: rate.laborRate });
+    setIsEditing(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    setForm({
-      cityId: rate.cityId,
-      itemId: rate.itemId,
-      partyId: rate.partyId || '',
-      rentRate: rate.rentRate,
-      laborRate: rate.laborRate
-    });
+  }
+
+  function handleNewRate() {
+    setForm({ id: null, cityId: selectedCity || '', itemId: '', rentRate: '', laborRate: '' });
+    setIsEditing(false);
   }
 
   async function handleSave() {
+    if (!form.cityId || !form.itemId) return toast.error('City and Item required');
     setSaving(true);
     try {
-      if (tab === 'general') {
-        await ratesAPI.setGeneral({
-          cityId: parseInt(form.cityId), itemId: parseInt(form.itemId),
-          rentRate: parseFloat(form.rentRate), laborRate: parseFloat(form.laborRate),
-        });
-        const res = await ratesAPI.listGeneral();
-        setGeneralRates(res.data);
+      if (isEditing && form.id) {
+        await ratesAPI.updateGeneral(form.id, { rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
+        toast.success('Rate updated!');
       } else {
-        await ratesAPI.setParty({
-          partyId: parseInt(form.partyId), cityId: parseInt(form.cityId), itemId: parseInt(form.itemId),
-          rentRate: parseFloat(form.rentRate), laborRate: parseFloat(form.laborRate),
-        });
-        const res = await ratesAPI.listParty();
-        setPartyRates(res.data);
+        await ratesAPI.createGeneral({ cityId: parseInt(form.cityId), itemId: parseInt(form.itemId), rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
+        toast.success('Rate created!');
       }
-      setForm({ cityId: '', itemId: '', partyId: '', rentRate: '', laborRate: '' });
+      setForm({ id: null, cityId: selectedCity || '', itemId: '', rentRate: '', laborRate: '' });
+      setIsEditing(false);
+      if (selectedCity) {
+        const [gr, pr] = await Promise.all([ratesAPI.listGeneral({ cityId: selectedCity }), ratesAPI.listParty({ cityId: selectedCity })]);
+        setGeneralRates(gr.data || []);
+        setPartyRates(pr.data || []);
+      }
     } catch (err) {
-      alert('Failed to save rate');
+      toast.error(err.response?.data?.error || 'Failed to save rate');
     } finally { setSaving(false); }
   }
 
   async function showHistory() {
     try {
-      const res = await ratesAPI.history();
-      setHistoryModal({ show: false, logs: res.data }); // Wait, show: true
+      const res = await ratesAPI.history(selectedCity ? { cityId: selectedCity } : {});
       setHistoryModal({ show: true, logs: res.data });
-    } catch (err) {
-      alert('Failed to load history');
-    }
+      setHistoryPage(1);
+    } catch { toast.error('Failed to load history'); }
   }
+
+  // Group rates by item
+  const itemRateGroups = useMemo(() => {
+    const groups = {};
+    generalRates.forEach(gr => {
+      const iName = gr.item?.name || `Item ${gr.itemId}`;
+      if (!groups[gr.itemId]) groups[gr.itemId] = { name: iName, general: null, parties: [] };
+      groups[gr.itemId].general = gr;
+    });
+    partyRates.forEach(pr => {
+      const iId = pr.itemId || 'none';
+      const iName = pr.item?.name || 'Any Item';
+      if (!groups[iId]) groups[iId] = { name: iName, general: null, parties: [] };
+      groups[iId].parties.push(pr);
+    });
+    return groups;
+  }, [generalRates, partyRates]);
+
+  // Paginate the item groups
+  const allGroupEntries = Object.entries(itemRateGroups);
+  const totalRatePages = Math.ceil(allGroupEntries.length / pageSize);
+  const paginatedGroups = allGroupEntries.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const selectedCityName = cities.find(c => c.id === parseInt(selectedCity))?.name || '';
+
+  // Paginate history
+  const paginatedHistory = historyModal.logs.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
+  const historyTotalPages = Math.ceil(historyModal.logs.length / historyPageSize);
 
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto' }}>
       <div className="page-header">
         <h1 className="page-title">Rate Management</h1>
-        <p className="page-subtitle">Set general and party-specific rates</p>
+        <p className="page-subtitle">Select a city to view and manage rates (integers only)</p>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-        <button className={tab === 'general' ? 'btn-primary' : 'btn-secondary'} onClick={() => { setTab('general'); setCurrentPage(1); }}>General Rates</button>
-        <button className={tab === 'party' ? 'btn-primary' : 'btn-secondary'} onClick={() => { setTab('party'); setCurrentPage(1); }}>Party-Specific</button>
-        <button className="btn-secondary" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }} onClick={showHistory}><Activity size={16}/> View History</button>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+        <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={showHistory}>
+          <Activity size={16}/> View History
+        </button>
       </div>
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <h3 style={{ fontSize: 14, marginBottom: 12 }}>Add / Update Rate</h3>
-        <div className="form-row">
-          {tab === 'party' && (
-            <div className="form-group">
-              <label className="form-label">Party</label>
-              <select className="form-select" value={form.partyId} onChange={e => setForm({ ...form, partyId: e.target.value })}>
-                <option value="">Select...</option>
-                {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+      {/* City Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 }}>
+        {cities.map(c => (
+          <div
+            key={c.id}
+            onClick={() => { setSelectedCity(selectedCity === String(c.id) ? null : String(c.id)); handleNewRate(); }}
+            style={{
+              padding: '14px 10px', borderRadius: 10, textAlign: 'center', cursor: 'pointer',
+              border: selectedCity === String(c.id) ? '2px solid var(--primary)' : '1px solid var(--border)',
+              background: selectedCity === String(c.id) ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
+              transition: 'all 0.2s',
+            }}
+          >
+            <MapPin size={20} color={selectedCity === String(c.id) ? '#6366f1' : 'var(--text-muted)'} style={{ marginBottom: 4 }} />
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Rate Form (only when city selected) */}
+      {selectedCity && (
+        <>
+          <div className="card" style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontSize: 14, margin: 0 }}>{isEditing ? 'Edit Rate' : 'Add New Rate'} — {selectedCityName}</h3>
+              {isEditing && (
+                <button className="btn-secondary btn-sm" onClick={handleNewRate}>Cancel Edit</button>
+              )}
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">Item</label>
+                <select className="form-select" value={form.itemId} onChange={e => setForm({ ...form, itemId: e.target.value })} disabled={isEditing}>
+                  <option value="">Select Item...</option>
+                  {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Rent Rate</label>
+                <input className="form-input" type="number" step="1" min="0" value={form.rentRate} onChange={e => setForm({ ...form, rentRate: e.target.value })} placeholder="0" />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Labor Rate</label>
+                <input className="form-input" type="number" step="1" min="0" value={form.laborRate} onChange={e => setForm({ ...form, laborRate: e.target.value })} placeholder="0" />
+              </div>
+              <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+                <button className="btn-primary" onClick={handleSave} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+                  {isEditing ? <><Save size={16} /> Update</> : <><Plus size={16} /> Create</>}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Items + Rates Table with Pagination */}
+          <h3 style={{ fontSize: 15, marginBottom: 12 }}>{selectedCityName} — Items &amp; Rates ({allGroupEntries.length})</h3>
+          {allGroupEntries.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No rates set for this city yet.</div>
+          ) : (
+            <div className="table-wrapper">
+              {paginatedGroups.map(([itemId, group]) => (
+                <div key={itemId} style={{ marginBottom: 8, border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+                  {/* General Rate Header — BOLD */}
+                  <div style={{ 
+                    padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    background: 'rgba(48,43,99,0.06)', borderBottom: group.parties.length > 0 ? '1px solid var(--border)' : 'none'
+                  }}>
+                    <div>
+                      <span style={{ fontWeight: 700, fontSize: 15 }}>{group.name}</span>
+                      {group.general && (
+                        <span style={{ marginLeft: 16, fontWeight: 700, color: 'var(--primary)' }}>
+                          Rent: ₨ {group.general.rentRate} &nbsp;|&nbsp; Labor: ₨ {group.general.laborRate}
+                        </span>
+                      )}
+                      {!group.general && <span style={{ marginLeft: 16, color: 'var(--text-muted)', fontSize: 13 }}>No general rate</span>}
+                    </div>
+                    {group.general && (
+                      <button className="btn-secondary btn-sm" onClick={() => handleEditClick(group.general)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Edit size={14} /> Edit
+                      </button>
+                    )}
+                  </div>
+                  {group.parties.length > 0 && (
+                    <div>
+                      {group.parties.map(pr => (
+                        <div key={pr.id} style={{ padding: '8px 16px 8px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(0,0,0,0.04)', fontSize: 13 }}>
+                          <span style={{ color: 'var(--text-muted)', marginRight: 8 }}>↳</span>
+                          <span style={{ flex: 1, fontWeight: 500 }}>{pr.party?.name}</span>
+                          <span style={{ marginRight: 24 }}>Rent: ₨ {pr.rentRate}</span>
+                          <span>Labor: ₨ {pr.laborRate}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <Pagination 
+                currentPage={currentPage} totalPages={totalRatePages} 
+                setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize} 
+              />
             </div>
           )}
-          <div className="form-group">
-            <label className="form-label">City</label>
-            <select className="form-select" value={form.cityId} onChange={e => setForm({ ...form, cityId: e.target.value })}>
-              <option value="">Select...</option>
-              {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Item</label>
-            <select className="form-select" value={form.itemId} onChange={e => setForm({ ...form, itemId: e.target.value })}>
-              <option value="">Select...</option>
-              {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Rent Rate</label>
-            <input className="form-input" type="number" step="0.01" value={form.rentRate} onChange={e => setForm({ ...form, rentRate: e.target.value })} placeholder="0" />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Labor Rate</label>
-            <input className="form-input" type="number" step="0.01" value={form.laborRate} onChange={e => setForm({ ...form, laborRate: e.target.value })} placeholder="0" />
-          </div>
-        </div>
-        <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save Rate'}</button>
-      </div>
+        </>
+      )}
 
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr>{tab === 'party' && <th>Party</th>}<th>City</th><th>Item</th><th>Rent Rate</th><th>Labor Rate</th><th>Action</th></tr>
-          </thead>
-          <tbody>
-            {(tab === 'general' ? generalRates : partyRates).slice((currentPage - 1) * pageSize, currentPage * pageSize).map(r => (
-              <tr key={r.id}>
-                {tab === 'party' && <td>{r.party?.name}</td>}
-                <td>{r.city?.name}</td>
-                <td>{r.item?.name}</td>
-                <td>₨ {parseFloat(r.rentRate).toFixed(2)}</td>
-                <td>₨ {parseFloat(r.laborRate).toFixed(2)}</td>
-                <td>
-                  <button className="btn-secondary btn-sm" onClick={() => handleEditClick(r)} style={{ padding: '2px 8px', fontSize: 12 }}>Edit</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Pagination 
-          currentPage={currentPage} 
-          totalPages={Math.ceil((tab === 'general' ? generalRates : partyRates).length / pageSize)} 
-          setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize} 
-        />
-      </div>
-
+      {/* History Modal with Pagination */}
       {historyModal.show && (
         <div className="modal-overlay" onClick={() => setHistoryModal({ show: false, logs: [] })}>
-          <div className="modal" style={{ maxWidth: 800 }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 16 }}>Rate Change History</h3>
-            <div className="table-wrapper" style={{ maxHeight: 400, overflowY: 'auto' }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th><th>Admin</th><th>City</th><th>Party</th><th>Item</th><th>Rent Change</th><th>Labor Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {historyModal.logs.map(log => {
-                    const ct = cities.find(c => c.id === log.cityId);
-                    const pt = parties.find(p => p.id === log.partyId);
-                    return (
-                      <tr key={log.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}>{new Date(log.createdAt).toLocaleString()}</td>
-                        <td style={{ fontWeight: 500 }}>{log.changedBy}</td>
-                        <td>{ct?.name || log.cityId}</td>
-                        <td>{pt?.name || 'General'}</td>
-                        <td>{log.item?.name}</td>
-                        <td>₨{parseFloat(log.oldRent)} → <span style={{color: 'var(--success)'}}>₨{parseFloat(log.newRent)}</span></td>
-                        <td>₨{parseFloat(log.oldLabor)} → <span style={{color: 'var(--success)'}}>₨{parseFloat(log.newLabor)}</span></td>
-                      </tr>
-                    )
-                  })}
-                  {historyModal.logs.length === 0 && <tr><td colSpan="7" style={{textAlign:'center'}}>No history found</td></tr>}
-                </tbody>
-              </table>
+          <div className="modal" style={{ maxWidth: 850 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0 }}>Rate Change History ({historyModal.logs.length})</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setHistoryModal({ show: false, logs: [] })}>Close</button>
             </div>
-            <div className="modal-actions" style={{ marginTop: 16 }}>
-              <button className="btn-secondary" onClick={() => setHistoryModal({ show: false, logs: [] })}>Close</button>
-            </div>
+
+            {historyModal.logs.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No history found.</div>
+            ) : (
+              <>
+                <div className="table-wrapper" style={{ maxHeight: 450, overflowY: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr><th>Date</th><th>City</th><th>Item</th><th>Type</th><th>Rent Change</th><th>Labor Change</th><th>By</th></tr>
+                    </thead>
+                    <tbody>
+                      {paginatedHistory.map(log => (
+                        <tr key={log.id}>
+                          <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{new Date(log.createdAt).toLocaleString()}</td>
+                          <td>{cities.find(c => c.id === log.cityId)?.name || log.cityId}</td>
+                          <td>{log.item?.name}</td>
+                          <td>{log.partyId ? 'Party' : 'General'}</td>
+                          <td>₨{log.oldRent} → <span style={{ color: 'var(--success)', fontWeight: 600 }}>₨{log.newRent}</span></td>
+                          <td>₨{log.oldLabor} → <span style={{ color: 'var(--success)', fontWeight: 600 }}>₨{log.newLabor}</span></td>
+                          <td style={{ fontWeight: 500 }}>{log.changedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination 
+                  currentPage={historyPage} totalPages={historyTotalPages} 
+                  setCurrentPage={setHistoryPage} pageSize={historyPageSize} setPageSize={setHistoryPageSize} 
+                />
+              </>
+            )}
           </div>
         </div>
       )}

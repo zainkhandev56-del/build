@@ -7,7 +7,6 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Attach JWT token if present
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('tms_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -41,22 +40,15 @@ export const itemsAPI = {
   update: (id, data) => api.put(`/items/${id}`, data),
 };
 
-// ─── Vehicles ───
-export const vehiclesAPI = {
-  list: (params) => api.get('/vehicles', { params }),
-  create: (data) => api.post('/vehicles', data),
-  update: (id, data) => api.put(`/vehicles/${id}`, data),
-};
-
 // ─── Rates ───
 export const ratesAPI = {
   lookup: (cityId, itemId, partyId) =>
     api.get('/rates/lookup', { params: { cityId, itemId, partyId } }),
-  listGeneral: () => api.get('/rates/general'),
-  listParty: () => api.get('/rates/party'),
-  setGeneral: (data) => api.post('/rates/general', data),
-  setParty: (data) => api.post('/rates/party', data),
-  history: () => api.get('/rates/history'),
+  listGeneral: (params) => api.get('/rates/general', { params }),
+  listParty: (params) => api.get('/rates/party', { params }),
+  createGeneral: (data) => api.post('/rates/general', data),
+  updateGeneral: (id, data) => api.put(`/rates/general/${id}`, data),
+  history: (params) => api.get('/rates/history', { params }),
 };
 
 // ─── Bilties ───
@@ -72,9 +64,11 @@ export const vouchersAPI = {
   list: (params) => api.get('/vouchers', { params }),
   get: (id) => api.get(`/vouchers/${id}`),
   create: (data) => api.post('/vouchers', data),
+  update: (id, data) => api.put(`/vouchers/${id}`, data),
   addBilties: (id, biltyIds) => api.put(`/vouchers/${id}/add-bilties`, { biltyIds }),
   detachBilties: (id, biltyIds) => api.put(`/vouchers/${id}/detach-bilties`, { biltyIds }),
-  close: (id) => api.put(`/vouchers/${id}/close`),
+  close: (id, payload = {}) => api.put(`/vouchers/${id}/close`, payload),
+  markPaid: (id) => api.put(`/vouchers/${id}/paid`),
   cancel: (id, reason) => api.put(`/vouchers/${id}/cancel`, { cancelReason: reason }),
 };
 
