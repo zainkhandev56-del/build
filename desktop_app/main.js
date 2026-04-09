@@ -87,13 +87,25 @@ function startServices() {
       
       // Persist SQLite DB in the user's secure AppData folder
       const dbPath = path.join(app.getPath('userData'), 'tms.db');
-      
-      // On first launch, copy the pre-built pristine DB to AppData
-      if (!fs.existsSync(dbPath)) {
-        console.log('First run: Copying pre-built database...');
-        const bundledDb = path.join(__dirname, '../server/prisma/tms.db');
+      const versionPath = path.join(app.getPath('userData'), 'db-version');
+      const bundledDb = path.join(__dirname, '../server/prisma/tms.db');
+      const bundledVersion = path.join(__dirname, '../server/prisma/db-version');
+
+      // Read bundled schema version
+      let bundledVer = '0';
+      try { bundledVer = fs.readFileSync(bundledVersion, 'utf8').trim(); } catch {}
+
+      // Read current AppData schema version
+      let currentVer = '';
+      try { currentVer = fs.readFileSync(versionPath, 'utf8').trim(); } catch {}
+
+      // Copy fresh DB if: first launch OR schema version changed
+      if (!fs.existsSync(dbPath) || currentVer !== bundledVer) {
+        console.log(`DB upgrade needed: ${currentVer || 'none'} → ${bundledVer}. Copying fresh database...`);
         if (fs.existsSync(bundledDb)) {
           fs.copyFileSync(bundledDb, dbPath);
+          fs.writeFileSync(versionPath, bundledVer);
+          console.log('Database upgraded successfully.');
         } else {
           console.error('Fatal: Bundled database not found inside installer!');
         }

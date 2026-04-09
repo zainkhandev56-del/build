@@ -61,7 +61,8 @@ router.get('/voucher/:id', async (req, res, next) => {
         <title>TMS Voucher #${voucher.id}</title>
         <style>
           @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
-          body { font-family: 'Roboto', sans-serif; padding: 40px; color: #222; font-size: 13px; margin: 0; }
+          @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap');
+          body { font-family: 'Roboto', 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', 'Tahoma', sans-serif; padding: 40px; color: #222; font-size: 13px; margin: 0; line-height: 1.8; }
           .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #302b63; padding-bottom: 10px; margin-bottom: 20px; }
           .logo { font-size: 28px; font-weight: 700; color: #302b63; }
           h2 { margin: 0 0 4px; font-size: 22px; }
