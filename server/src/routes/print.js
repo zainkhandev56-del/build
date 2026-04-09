@@ -25,7 +25,6 @@ router.get('/voucher/:id', async (req, res, next) => {
     const voucher = await prisma.voucher.findUnique({
       where: { id: voucherId },
       include: {
-        vehicle: true,
         city: true,
         bilties: {
           include: { party: true, item: true, city: true },
@@ -105,7 +104,7 @@ router.get('/voucher/:id', async (req, res, next) => {
           </div>
           <div class="info-box">
             <div class="info-label">Vehicle & Driver</div>
-            <div class="info-val">${voucher.vehicle?.vehicleNumber} — ${voucher.vehicle?.driverName || 'N/A'}</div>
+            <div class="info-val">${voucher.vehicleNumber} — ${voucher.driverName || 'N/A'}</div>
           </div>
         </div>
 

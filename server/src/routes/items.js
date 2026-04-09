@@ -36,16 +36,20 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/items (admin)
-router.post('/', authMiddleware, adminOnly, async (req, res) => {
+// POST /api/items — Create item (find-or-create for on-the-fly usage)
+router.post('/', async (req, res) => {
   try {
     let { name, chargeBy } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Item name required.' });
-    if (!chargeBy) return res.status(400).json({ error: 'ChargeBy required.' });
     name = name.trim();
+    if (!chargeBy) chargeBy = 'QTY'; // Default to QTY for on-the-fly creation
+
+    // Case-insensitive find (SQLite doesn't support mode:'insensitive')
+    const allItems = await prisma.item.findMany({ where: { isActive: true } });
+    const existing = allItems.find(i => i.name.toLowerCase() === name.toLowerCase());
+    if (existing) return res.json(existing); // Return existing silently
 
     const item = await prisma.item.create({ data: { name, chargeBy } });
-    await logAudit('CREATE', 'ITEM', item.id, `Created item: ${item.name}`, req.user.username);
     res.status(201).json(item);
   } catch (err) {
     res.status(500).json({ error: 'Failed to create item.' });

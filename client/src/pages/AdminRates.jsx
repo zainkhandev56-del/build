@@ -54,20 +54,21 @@ export default function AdminRates() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function handleNewRate() {
-    setForm({ id: null, cityId: selectedCity || '', itemId: '', rentRate: '', laborRate: '' });
+  function handleNewRate(overrideCityId) {
+    setForm({ id: null, cityId: overrideCityId || selectedCity || '', itemId: '', rentRate: '', laborRate: '' });
     setIsEditing(false);
   }
 
   async function handleSave() {
-    if (!form.cityId || !form.itemId) return toast.error('City and Item required');
+    const cityToUse = form.cityId || selectedCity;
+    if (!cityToUse || !form.itemId) return toast.error('City and Item required');
     setSaving(true);
     try {
       if (isEditing && form.id) {
         await ratesAPI.updateGeneral(form.id, { rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
         toast.success('Rate updated!');
       } else {
-        await ratesAPI.createGeneral({ cityId: parseInt(form.cityId), itemId: parseInt(form.itemId), rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
+        await ratesAPI.createGeneral({ cityId: parseInt(cityToUse), itemId: parseInt(form.itemId), rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
         toast.success('Rate created!');
       }
       setForm({ id: null, cityId: selectedCity || '', itemId: '', rentRate: '', laborRate: '' });
@@ -136,7 +137,7 @@ export default function AdminRates() {
         {cities.map(c => (
           <div
             key={c.id}
-            onClick={() => { setSelectedCity(selectedCity === String(c.id) ? null : String(c.id)); handleNewRate(); }}
+            onClick={() => { const newCity = selectedCity === String(c.id) ? null : String(c.id); setSelectedCity(newCity); handleNewRate(newCity); }}
             style={{
               padding: '14px 10px', borderRadius: 10, textAlign: 'center', cursor: 'pointer',
               border: selectedCity === String(c.id) ? '2px solid var(--primary)' : '1px solid var(--border)',

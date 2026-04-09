@@ -47,13 +47,12 @@ router.post('/', async (req, res) => {
     name = name.trim();
     if (!cityId) return res.status(400).json({ error: 'City is required for a party.' });
 
-    // Case-insensitive duplicate check within same city
-    const existing = await prisma.party.findFirst({
-      where: {
-        cityId: parseInt(cityId),
-        name: { equals: name, mode: 'insensitive' }
-      }
+    // Case-insensitive duplicate check within same city (SQLite doesn't support mode:'insensitive')
+    const allInCity = await prisma.party.findMany({
+      where: { cityId: parseInt(cityId) },
+      include: { city: true, item: true }
     });
+    const existing = allInCity.find(p => p.name.toLowerCase() === name.toLowerCase());
     if (existing) return res.json(existing); // Return existing party silently for on-the-fly usage
 
     const party = await prisma.party.create({ 

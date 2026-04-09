@@ -92,7 +92,7 @@ export default function AdminCash() {
               {records.map(r => (
                 <tr key={r.id}>
                   <td style={{ fontWeight: 500 }}>V-{r.voucherId}</td>
-                  <td>{r.voucher?.vehicle?.vehicleNumber}</td>
+                  <td>{r.voucher?.vehicleNumber}</td>
                   <td>{r.voucher?.city?.name}</td>
                   <td>₨ {parseFloat(r.expectedAmount).toLocaleString()}</td>
                   <td>₨ {parseFloat(r.receivedAmount).toLocaleString()}</td>

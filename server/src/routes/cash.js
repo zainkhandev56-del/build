@@ -32,7 +32,7 @@ router.get('/', authMiddleware, async (req, res) => {
       prisma.cashRecovery.findMany({
         where,
         include: {
-          voucher: { include: { vehicle: true, city: true, bilties: true } },
+          voucher: { include: { city: true, bilties: true } },
           payments: { orderBy: { paymentDate: 'desc' } }
         },
         orderBy: { updatedAt: 'desc' },
@@ -87,7 +87,7 @@ router.put('/:id/payment', authMiddleware, adminOnly, async (req, res) => {
         status,
       },
       include: { 
-        voucher: { include: { vehicle: true, city: true } },
+        voucher: { include: { city: true } },
         payments: { orderBy: { paymentDate: 'desc' } } 
       },
     });
