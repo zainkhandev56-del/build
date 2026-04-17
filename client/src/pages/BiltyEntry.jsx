@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { biltiesAPI, citiesAPI, partiesAPI, itemsAPI, ratesAPI } from '../services/api';
 import { CheckCircle, Save } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export default function BiltyEntry() {
   const navigate = useNavigate();
@@ -95,6 +96,11 @@ export default function BiltyEntry() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (!form.biltyNumber?.trim()) return toast.error('Please enter Bilty Number');
+    if (!form.cityId) return toast.error('Please select a City');
+    if (!form.partyId) return toast.error('Please select a Party');
+    if (!form.itemId) return toast.error('Please select an Item');
+    if (!form.quantity || parseFloat(form.quantity) <= 0) return toast.error('Please enter Quantity / Weight');
     setSaving(true);
     try {
       const payload = {

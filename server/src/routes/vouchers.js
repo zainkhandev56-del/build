@@ -11,6 +11,11 @@ router.get('/', async (req, res) => {
 
     if (cityId) where.cityId = parseInt(cityId);
     if (status) where.status = status;
+
+    // Day close filtering for operator/admin views
+    const { dayCloseStatus } = req.query;
+    if (dayCloseStatus === 'pending') where.dayClosedAt = null;
+    if (dayCloseStatus === 'closed') where.dayClosedAt = { not: null };
     if (dateFrom || dateTo) {
       where.voucherDate = {};
       if (dateFrom) where.voucherDate.gte = new Date(dateFrom);
@@ -47,6 +52,94 @@ router.get('/', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch vouchers.' });
+  }
+});
+
+// GET /api/vouchers/grouped-by-vehicle — Group vouchers by vehicle with totals
+// NOTE: Must be BEFORE /:id route to avoid Express matching "grouped-by-vehicle" as an id
+router.get('/grouped-by-vehicle', async (req, res) => {
+  try {
+    const { date, cityId } = req.query;
+    const where = {};
+    if (cityId) where.cityId = parseInt(cityId);
+
+    if (date) {
+      const d = new Date(date);
+      const dayStart = new Date(d); dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(d); dayEnd.setHours(23, 59, 59, 999);
+      where.voucherDate = { gte: dayStart, lte: dayEnd };
+    }
+
+    // Only show day-closed vouchers for admin grouped view
+    where.dayClosedAt = { not: null };
+
+    const vouchers = await prisma.voucher.findMany({
+      where,
+      include: {
+        city: true,
+        bilties: { include: { party: true, item: true } },
+        cashRecovery: true,
+      },
+      orderBy: [{ vehicleNumber: 'asc' }, { id: 'asc' }],
+    });
+
+    // Group by vehicle number
+    const grouped = {};
+    for (const v of vouchers) {
+      if (!grouped[v.vehicleNumber]) {
+        grouped[v.vehicleNumber] = {
+          vehicleNumber: v.vehicleNumber,
+          driverName: v.driverName,
+          vouchers: [],
+          totalRent: 0, totalLabor: 0, totalBiltyCharges: 0,
+          totalTt: 0, totalAdvance: 0, totalCommission: 0,
+          totalDeliveryCharges: 0, totalVehicleRent: 0,
+          grandTotal: 0, biltyCount: 0,
+        };
+      }
+      const g = grouped[v.vehicleNumber];
+      g.vouchers.push(v);
+      g.totalRent += v.totalRent || 0;
+      g.totalLabor += v.totalLabor || 0;
+      g.totalBiltyCharges += v.totalBiltyCharges || 0;
+      g.totalTt += v.totalTt || 0;
+      g.totalAdvance += v.totalAdvance || 0;
+      g.totalCommission += v.totalCommission || 0;
+      g.totalDeliveryCharges += v.deliveryCharges || 0;
+      g.totalVehicleRent += v.vehicleRent || 0;
+      g.grandTotal += v.grandTotal || 0;
+      g.biltyCount += (v.bilties || []).length;
+    }
+
+    res.json({ data: Object.values(grouped) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to fetch grouped vouchers.' });
+  }
+});
+
+// PUT /api/vouchers/close-day — Mark all today's CLOSED vouchers as day-closed
+// NOTE: Must be BEFORE /:id routes
+router.put('/close-day', authMiddleware, async (req, res) => {
+  try {
+    const today = new Date();
+    const dayStart = new Date(today);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(today);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    const result = await prisma.voucher.updateMany({
+      where: {
+        status: 'CLOSED',
+        dayClosedAt: null,
+        voucherDate: { gte: dayStart, lte: dayEnd },
+      },
+      data: { dayClosedAt: new Date() },
+    });
+    res.json({ success: true, count: result.count });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to close day.' });
   }
 });
 
@@ -227,11 +320,15 @@ router.put('/:id/detach-bilties', authMiddleware, adminOnly, async (req, res) =>
 
 // ─── Recalculate voucher totals ───
 async function recalcVoucher(voucherId) {
-  const voucher = await prisma.voucher.findUnique({ where: { id: voucherId } });
+  const voucher = await prisma.voucher.findUnique({
+    where: { id: voucherId },
+    include: { city: true },
+  });
   if (!voucher) return null;
 
   const bilties = await prisma.bilty.findMany({ where: { voucherId } });
 
+  // Sum all bilties (including paid/free for display), but exclude isPaid from net amount
   const totals = bilties.reduce(
     (acc, b) => ({
       totalRent: acc.totalRent + (b.rent || 0),

@@ -17,7 +17,7 @@ router.get('/', async (req, res) => {
     if (req.query.paginate === 'false') {
       const parties = await prisma.party.findMany({
         where: whereClause,
-        include: { city: true, item: true },
+        include: { city: true, item: true, subItem: true },
         orderBy: [{ cityId: 'asc' }, { name: 'asc' }],
       });
       return res.json({ data: parties, total: parties.length, page: 1, limit: parties.length });
@@ -42,7 +42,7 @@ router.get('/', async (req, res) => {
 // POST /api/parties — Create party (allow non-admin for on-the-fly creation)
 router.post('/', async (req, res) => {
   try {
-    let { name, cityId, itemId, rent, labor } = req.body;
+    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, partyType, ttEnabled } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Party name required.' });
     name = name.trim();
     if (!cityId) return res.status(400).json({ error: 'City is required for a party.' });
@@ -50,20 +50,24 @@ router.post('/', async (req, res) => {
     // Case-insensitive duplicate check within same city (SQLite doesn't support mode:'insensitive')
     const allInCity = await prisma.party.findMany({
       where: { cityId: parseInt(cityId) },
-      include: { city: true, item: true }
+      include: { city: true, item: true, subItem: true }
     });
     const existing = allInCity.find(p => p.name.toLowerCase() === name.toLowerCase());
     if (existing) return res.json(existing); // Return existing party silently for on-the-fly usage
 
-    const party = await prisma.party.create({ 
+    const party = await prisma.party.create({
       data: {
         name,
         cityId: parseInt(cityId),
         itemId: itemId ? parseInt(itemId) : null,
+        subItemId: subItemId ? parseInt(subItemId) : null,
         rent: rent ? parseInt(rent) : 0,
-        labor: labor ? parseInt(labor) : 0
+        labor: labor ? parseInt(labor) : 0,
+        biltyCharges: biltyCharges ? parseInt(biltyCharges) : 0,
+        partyType: partyType || 'SENDER',
+        ttEnabled: ttEnabled === true,
       },
-      include: { city: true, item: true }
+      include: { city: true, item: true, subItem: true }
     });
     res.status(201).json(party);
   } catch (err) {
@@ -75,8 +79,8 @@ router.post('/', async (req, res) => {
 // PUT /api/parties/:id (admin)
 router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
-    let { name, cityId, itemId, rent, labor } = req.body;
-    
+    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, partyType, ttEnabled } = req.body;
+
     const updateData = {};
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Valid party name required.' });
@@ -84,13 +88,17 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     }
     if (cityId !== undefined) updateData.cityId = parseInt(cityId);
     if (itemId !== undefined) updateData.itemId = itemId ? parseInt(itemId) : null;
+    if (subItemId !== undefined) updateData.subItemId = subItemId ? parseInt(subItemId) : null;
     if (rent !== undefined) updateData.rent = parseInt(rent) || 0;
     if (labor !== undefined) updateData.labor = parseInt(labor) || 0;
+    if (biltyCharges !== undefined) updateData.biltyCharges = parseInt(biltyCharges) || 0;
+    if (partyType !== undefined) updateData.partyType = partyType;
+    if (ttEnabled !== undefined) updateData.ttEnabled = ttEnabled === true;
 
     const party = await prisma.party.update({
       where: { id: parseInt(req.params.id) },
       data: updateData,
-      include: { city: true, item: true }
+      include: { city: true, item: true, subItem: true }
     });
     
     const changes = [];

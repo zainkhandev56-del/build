@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { vouchersAPI, citiesAPI } from '../services/api';
-import { FolderOpen, Search, Edit } from 'lucide-react';
+import { FolderOpen, Search, Edit, Filter, Clock, ArrowRight } from 'lucide-react';
 import Pagination from '../components/Pagination';
 import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
 
 export default function VoucherList({ isAdmin }) {
+  const navigate = useNavigate();
   const [vouchers, setVouchers] = useState([]);
   const [cities, setCities] = useState([]);
   const [filters, setFilters] = useState({ cityId: '', status: isAdmin ? '' : 'OPEN', dateFrom: '', dateTo: '', biltySearch: '' });
@@ -16,24 +17,30 @@ export default function VoucherList({ isAdmin }) {
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [closingDay, setClosingDay] = useState(false);
 
   function loadVouchers() {
     setLoading(true);
     const params = { page: currentPage, limit: pageSize };
     if (filters.cityId) params.cityId = filters.cityId;
-    if (filters.status) params.status = filters.status;
-    if (filters.dateFrom) params.dateFrom = filters.dateFrom;
-    if (filters.dateTo) params.dateTo = filters.dateTo;
     if (filters.biltySearch) params.biltySearch = filters.biltySearch;
 
-    // Operator: force OPEN only
-    if (!isAdmin) params.status = 'OPEN';
+    if (!isAdmin) {
+      // Operator: only OPEN, only today, only non-day-closed
+      params.status = 'OPEN';
+      params.dayCloseStatus = 'pending';
+    } else {
+      if (filters.status) params.status = filters.status;
+      if (filters.dateFrom) params.dateFrom = filters.dateFrom;
+      if (filters.dateTo) params.dateTo = filters.dateTo;
+    }
 
-    vouchersAPI.list(params).then(res => { 
-      setVouchers(res.data.data); 
+    vouchersAPI.list(params).then(res => {
+      setVouchers(res.data.data);
       setTotalPages(res.data.totalPages);
       setTotalRecords(res.data.total);
-      setLoading(false); 
+      setLoading(false);
     }).catch(e => { console.error(e); setLoading(false); });
   }
 
@@ -61,6 +68,18 @@ export default function VoucherList({ isAdmin }) {
     } catch (err) { toast.error(err.response?.data?.error || 'Failed'); }
   }
 
+  async function handleCloseDay() {
+    if (!window.confirm('Close day? All CLOSED vouchers will be moved to admin view and removed from here.')) return;
+    setClosingDay(true);
+    try {
+      const res = await vouchersAPI.closeDay();
+      toast.success(`Day closed! ${res.data.count} voucher(s) moved.`);
+      loadVouchers();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to close day');
+    } finally { setClosingDay(false); }
+  }
+
   return (
     <div>
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -68,42 +87,74 @@ export default function VoucherList({ isAdmin }) {
           <h1 className="page-title">Vouchers</h1>
           <p className="page-subtitle">{totalRecords} voucher{totalRecords !== 1 ? 's' : ''}</p>
         </div>
-        <Link to="/voucher/new" className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>+ Generate Voucher</Link>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {!isAdmin && (
+            <>
+              <button className="btn-secondary" onClick={handleCloseDay} disabled={closingDay} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Clock size={16} /> {closingDay ? 'Closing...' : 'Close Day'}
+              </button>
+              <button className="btn-secondary" onClick={() => navigate('/vouchers/proceed')} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Proceed Vouchers <ArrowRight size={16} />
+              </button>
+            </>
+          )}
+          <Link to="/voucher/new" className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>+ Generate Voucher</Link>
+        </div>
       </div>
 
-      <div className="filters">
-        {/* Bilty Search */}
-        <div className="filter-group" style={{ flex: 1.5 }}>
-          <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Search size={12} /> Search Bilty #</label>
-          <input className="filter-input" name="biltySearch" value={filters.biltySearch} onChange={handleFilter} placeholder="Find voucher by bilty number..." />
-        </div>
-        <div className="filter-group">
-          <label className="filter-label">City</label>
-          <select className="filter-input" name="cityId" value={filters.cityId} onChange={handleFilter}>
-            <option value="">All</option>
-            {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+      {/* Search + Filters */}
+      <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: 'flex-end' }}>
+        <div style={{ flex: 1, position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--text-muted)' }} />
+          <input className="form-input" name="biltySearch" value={filters.biltySearch} onChange={handleFilter}
+            placeholder="Search by bilty number..." style={{ paddingLeft: 36, width: '100%', fontSize: 14 }} />
         </div>
         {isAdmin && (
-          <div className="filter-group">
-            <label className="filter-label">Status</label>
-            <select className="filter-input" name="status" value={filters.status} onChange={handleFilter}>
-              <option value="">All</option>
-              <option value="OPEN">Open</option>
-              <option value="CLOSED">Closed</option>
-              <option value="CANCELLED">Cancelled</option>
+          <button className="btn-secondary" onClick={() => setShowFilters(!showFilters)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Filter size={14} /> Filters
+          </button>
+        )}
+        {!isAdmin && (
+          <div className="filter-group" style={{ minWidth: 160 }}>
+            <select className="form-select" name="cityId" value={filters.cityId} onChange={handleFilter}>
+              <option value="">All Cities</option>
+              {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
         )}
-        <div className="filter-group">
-          <label className="filter-label">From</label>
-          <input className="filter-input" type="date" name="dateFrom" value={filters.dateFrom} onChange={handleFilter} />
-        </div>
-        <div className="filter-group">
-          <label className="filter-label">To</label>
-          <input className="filter-input" type="date" name="dateTo" value={filters.dateTo} onChange={handleFilter} />
-        </div>
       </div>
+
+      {/* Collapsible Filters (Admin only) */}
+      {isAdmin && showFilters && (
+        <div className="card" style={{ marginBottom: 16, padding: 16 }}>
+          <div className="filters" style={{ margin: 0 }}>
+            <div className="filter-group">
+              <label className="filter-label">City</label>
+              <select className="filter-input" name="cityId" value={filters.cityId} onChange={handleFilter}>
+                <option value="">All</option>
+                {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div className="filter-group">
+              <label className="filter-label">Status</label>
+              <select className="filter-input" name="status" value={filters.status} onChange={handleFilter}>
+                <option value="">All</option>
+                <option value="OPEN">Open</option>
+                <option value="CLOSED">Closed</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+            <div className="filter-group">
+              <label className="filter-label">From</label>
+              <input className="filter-input" type="date" name="dateFrom" value={filters.dateFrom} onChange={handleFilter} />
+            </div>
+            <div className="filter-group">
+              <label className="filter-label">To</label>
+              <input className="filter-input" type="date" name="dateTo" value={filters.dateTo} onChange={handleFilter} />
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="loading">Loading...</div>
@@ -117,7 +168,10 @@ export default function VoucherList({ isAdmin }) {
           <table>
             <thead>
               <tr>
-                <th>ID</th><th>Date</th><th>Vehicle</th><th>Driver</th><th>City</th><th>Bilties</th><th>Total</th><th>Status</th>
+                <th>ID</th>
+                {isAdmin && <th>Date</th>}
+                <th>Vehicle</th><th>Driver</th><th>City</th><th>Bilties</th>
+                <th>Labor</th><th>Advance</th><th>Total</th><th>Status</th>
                 {isAdmin && <th>Recovery</th>}
                 <th>Action</th>
               </tr>
@@ -125,12 +179,14 @@ export default function VoucherList({ isAdmin }) {
             <tbody>
               {vouchers.map(v => (
                 <tr key={v.id}>
-                  <td style={{ fontWeight: 500 }}>V-{v.id}</td>
-                  <td>{new Date(v.voucherDate).toLocaleDateString()}</td>
+                  <td style={{ fontWeight: 500 }}>#{v.id}</td>
+                  {isAdmin && <td>{new Date(v.voucherDate).toLocaleDateString()}</td>}
                   <td>{v.vehicleNumber}</td>
                   <td>{v.driverName || '—'}</td>
                   <td>{v.city?.name}</td>
                   <td>{v.bilties?.length || 0}</td>
+                  <td>₨ {(v.totalLabor || 0).toLocaleString()}</td>
+                  <td style={{ color: 'var(--success)' }}>₨ {(v.totalAdvance || 0).toLocaleString()}</td>
                   <td style={{ fontWeight: 600 }}>
                     ₨ {(v.grandTotal || 0).toLocaleString()}
                     {v.isPaid && <span style={{ marginLeft: 6, color: '#22c55e', fontSize: 11, fontWeight: 700 }}>PAID</span>}
@@ -168,7 +224,7 @@ export default function VoucherList({ isAdmin }) {
       {cancelTarget && (
         <ConfirmModal
           title="Cancel Voucher"
-          message={`Cancel Voucher V-${cancelTarget}? This cannot be undone.`}
+          message={`Cancel Voucher #${cancelTarget}? This cannot be undone.`}
           showInput inputLabel="Reason" inputPlaceholder="Enter reason..."
           onConfirm={handleCancel} onCancel={() => setCancelTarget(null)}
         />

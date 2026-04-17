@@ -1,189 +1,291 @@
 import { useEffect, useState } from 'react';
-import { cashAPI, citiesAPI } from '../services/api';
-import { Wallet, X, Clock, Plus, Filter } from 'lucide-react';
+import { cashAPI } from '../services/api';
+import { MapPin, Filter, X, DollarSign, CheckCircle } from 'lucide-react';
 import Pagination from '../components/Pagination';
+import toast from 'react-hot-toast';
 
 export default function AdminCash() {
-  const [records, setRecords] = useState([]);
-  const [cities, setCities] = useState([]);
+  // City-first view
+  const [citySummaries, setCitySummaries] = useState([]);
+  const [selectedCity, setSelectedCity] = useState(null);
   const [loading, setLoading] = useState(true);
-  
-  // Filters
-  const [filters, setFilters] = useState({ cityId: '', dateFrom: '', dateTo: '', status: '' });
-  
-  // Modals
-  const [addPaymentModal, setAddPaymentModal] = useState(null);
-  const [historyModal, setHistoryModal] = useState(null);
-  
-  const [paymentForm, setPaymentForm] = useState({ amount: '', paymentMethod: 'CASH', remarks: '' });
-  const [saving, setSaving] = useState(false);
 
+  // Drill-down data
+  const [records, setRecords] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalRecords, setTotalRecords] = useState(0);
 
+  // Filters
+  const [showFilters, setShowFilters] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  // Payment modal
+  const [paymentModal, setPaymentModal] = useState(null);
+  const [paymentForm, setPaymentForm] = useState({ amount: '', paymentMethod: 'CASH', remarks: '', paymentDate: new Date().toISOString().split('T')[0] });
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  // Load city summaries
+  useEffect(() => { loadCitySummaries(); }, [dateFrom, dateTo]);
+
+  async function loadCitySummaries() {
+    setLoading(true);
+    try {
+      const params = {};
+      if (dateFrom) params.dateFrom = dateFrom;
+      if (dateTo) params.dateTo = dateTo;
+      const res = await cashAPI.byCity(params);
+      setCitySummaries(res.data.data || []);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load cash data');
+    } finally { setLoading(false); }
+  }
+
+  // Load drill-down when city selected
   useEffect(() => {
-    citiesAPI.list({ paginate: false }).then(res => setCities(res.data.data || []));
-  }, []);
-
-  useEffect(() => { loadRecords(); }, [filters, currentPage, pageSize]);
+    if (!selectedCity) return;
+    loadRecords();
+  }, [selectedCity, currentPage, pageSize, statusFilter, dateFrom, dateTo]);
 
   async function loadRecords() {
-    setLoading(true);
-    const params = { page: currentPage, limit: pageSize, ...filters };
     try {
+      const params = { page: currentPage, limit: pageSize, cityId: selectedCity };
+      if (statusFilter) params.status = statusFilter;
+      if (dateFrom) params.dateFrom = dateFrom;
+      if (dateTo) params.dateTo = dateTo;
       const res = await cashAPI.list(params);
-      setRecords(res.data.data);
-      setTotalPages(res.data.totalPages);
-      setTotalRecords(res.data.total);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+      setRecords(res.data.data || []);
+      setTotalPages(res.data.totalPages || 1);
+    } catch {
+      toast.error('Failed to load records');
+    }
   }
 
-  async function handleAddPayment(e) {
-    e.preventDefault();
-    if (!paymentForm.amount || parseFloat(paymentForm.amount) <= 0) return alert('Invalid amount');
-    setSaving(true);
+  async function handleAddPayment() {
+    if (!paymentModal) return;
+    if (!paymentForm.amount || parseFloat(paymentForm.amount) <= 0) return toast.error('Please enter a valid payment amount');
+    if (!paymentForm.paymentDate) return toast.error('Please select payment date');
+    setSavingPayment(true);
     try {
-      await cashAPI.addPayment(addPaymentModal.id, paymentForm);
-      setAddPaymentModal(null);
-      setPaymentForm({ amount: '', paymentMethod: 'CASH', remarks: '' });
+      await cashAPI.addPayment(paymentModal.id, {
+        amount: parseFloat(paymentForm.amount),
+        paymentMethod: paymentForm.paymentMethod,
+        remarks: paymentForm.remarks,
+        paymentDate: paymentForm.paymentDate,
+      });
+      toast.success('Payment added!');
+      setPaymentModal(null);
+      setPaymentForm({ amount: '', paymentMethod: 'CASH', remarks: '', paymentDate: new Date().toISOString().split('T')[0] });
       loadRecords();
-    } catch { alert('Failed to add payment'); }
-    finally { setSaving(false); }
+      loadCitySummaries();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed');
+    } finally { setSavingPayment(false); }
   }
+
+  function handleCityClick(cityId) {
+    setSelectedCity(selectedCity === cityId ? null : cityId);
+    setCurrentPage(1);
+    setStatusFilter('');
+  }
+
+  const selectedCityData = citySummaries.find(c => c.cityId === selectedCity);
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Cash & Recovery</h1>
-        <p className="page-subtitle">{totalRecords} records found</p>
-      </div>
-
-      <div className="card" style={{ marginBottom: 20, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Filter size={18} style={{ color: 'var(--text-muted)' }} />
-        <select className="form-select" style={{ width: 150 }} value={filters.cityId} onChange={e => { setFilters({...filters, cityId: e.target.value}); setCurrentPage(1); }}>
-          <option value="">All Cities</option>
-          {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select className="form-select" style={{ width: 150 }} value={filters.status} onChange={e => setFilters({...filters, status: e.target.value})}>
-          <option value="">All Statuses</option>
-          <option value="PENDING">Pending</option>
-          <option value="PARTIAL">Partial</option>
-          <option value="PAID">Paid</option>
-        </select>
-        <input type="date" className="form-input" style={{ width: 150 }} value={filters.dateFrom} onChange={e => setFilters({...filters, dateFrom: e.target.value})} title="From Date" />
-        <input type="date" className="form-input" style={{ width: 150 }} value={filters.dateTo} onChange={e => setFilters({...filters, dateTo: e.target.value})} title="To Date" />
-        <button className="btn-secondary" onClick={() => setFilters({ cityId: '', dateFrom: '', dateTo: '', status: '' })}>Clear</button>
-      </div>
-
-      {loading ? (
-        <div className="loading">Loading cash recovery...</div>
-      ) : records.length === 0 ? (
-        <div className="empty-state"><div className="icon"><Wallet size={48} /></div><p>No recovery records</p></div>
-      ) : (
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>Voucher</th><th>Vehicle</th><th>City</th><th>Expected</th><th>Received</th><th>Remaining</th><th>Status</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {records.map(r => (
-                <tr key={r.id}>
-                  <td style={{ fontWeight: 500 }}>V-{r.voucherId}</td>
-                  <td>{r.voucher?.vehicleNumber}</td>
-                  <td>{r.voucher?.city?.name}</td>
-                  <td>₨ {parseFloat(r.expectedAmount).toLocaleString()}</td>
-                  <td>₨ {parseFloat(r.receivedAmount).toLocaleString()}</td>
-                  <td style={{ fontWeight: 500, color: parseFloat(r.remaining) > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                    ₨ {parseFloat(r.remaining).toLocaleString()}
-                  </td>
-                  <td>
-                    <span className={`badge badge-${r.status === 'PAID' ? 'success' : r.status === 'PARTIAL' ? 'warning' : 'danger'}`}>
-                      {r.status}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {r.status !== 'PAID' && (
-                        <button className="btn-primary btn-sm" onClick={() => { setAddPaymentModal(r); setPaymentForm({...paymentForm, amount: r.remaining}); }} title="Add Payment">
-                          <Plus size={14} /> Add
-                        </button>
-                      )}
-                      {r.payments && r.payments.length > 0 && (
-                        <button className="btn-secondary btn-sm" onClick={() => setHistoryModal(r.payments)} title="View History">
-                          <Clock size={14} /> History
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <Pagination currentPage={currentPage} totalPages={totalPages} setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize} />
+    <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h1 className="page-title">Cash & Recovery</h1>
+          <p className="page-subtitle">{citySummaries.length} cities</p>
         </div>
-      )}
+        <button className="btn-secondary" onClick={() => setShowFilters(!showFilters)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <Filter size={14} /> Filters
+        </button>
+      </div>
 
-      {addPaymentModal && (
-        <div className="modal-overlay" onClick={() => setAddPaymentModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-              <h3 style={{ margin: 0 }}>Add Payment (V-{addPaymentModal.voucherId})</h3>
-              <button className="btn-secondary" style={{ padding: 4 }} onClick={() => setAddPaymentModal(null)}><X size={16} /></button>
+      {/* Collapsible Filters */}
+      {showFilters && (
+        <div className="card" style={{ marginBottom: 20, padding: 16 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="form-group" style={{ minWidth: 150 }}>
+              <label className="form-label" style={{ fontSize: 12 }}>From</label>
+              <input className="form-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
             </div>
-            <form onSubmit={handleAddPayment}>
-              <div className="form-group">
-                <label className="form-label">Amount (₨)</label>
-                <input type="number" step="0.01" className="form-input" value={paymentForm.amount} onChange={e => setPaymentForm({...paymentForm, amount: e.target.value})} autoFocus required />
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Remaining balance: ₨ {parseFloat(addPaymentModal.remaining).toLocaleString()}</div>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Method</label>
-                <select className="form-select" value={paymentForm.paymentMethod} onChange={e => setPaymentForm({...paymentForm, paymentMethod: e.target.value})}>
-                  <option value="CASH">Cash</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="CHEQUE">Cheque</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Remarks (Optional)</label>
-                <input type="text" className="form-input" value={paymentForm.remarks} onChange={e => setPaymentForm({...paymentForm, remarks: e.target.value})} />
-              </div>
-              <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => setAddPaymentModal(null)}>Cancel</button>
-                <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save Payment'}</button>
-              </div>
-            </form>
+            <div className="form-group" style={{ minWidth: 150 }}>
+              <label className="form-label" style={{ fontSize: 12 }}>To</label>
+              <input className="form-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+            </div>
+            {(dateFrom || dateTo) && (
+              <button className="btn-secondary btn-sm" onClick={() => { setDateFrom(''); setDateTo(''); }} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <X size={12} /> Clear
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {historyModal && (
-        <div className="modal-overlay" onClick={() => setHistoryModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 500 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Clock size={18} /> Payment History</h3>
-              <button className="btn-secondary" style={{ padding: 4 }} onClick={() => setHistoryModal(null)}><X size={16} /></button>
-            </div>
-            <div className="table-wrapper" style={{ maxHeight: 300, overflowY: 'auto' }}>
-              <table style={{ fontSize: 13 }}>
-                <thead>
-                  <tr><th>Date</th><th>Method</th><th>Amount</th><th>Remarks</th></tr>
-                </thead>
-                <tbody>
-                  {historyModal.map(p => (
-                    <tr key={p.id}>
-                      <td>{new Date(p.paymentDate).toLocaleDateString()}</td>
-                      <td>{p.paymentMethod}</td>
-                      <td style={{ fontWeight: 500, color: 'var(--success)' }}>₨ {parseFloat(p.amount).toLocaleString()}</td>
-                      <td>{p.remarks || '-'}</td>
-                    </tr>
+      {loading ? (
+        <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Loading...</div>
+      ) : (
+        <>
+          {/* City Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
+            {citySummaries.map(c => (
+              <div
+                key={c.cityId}
+                onClick={() => handleCityClick(c.cityId)}
+                style={{
+                  padding: 20, borderRadius: 12, cursor: 'pointer',
+                  border: selectedCity === c.cityId ? '2px solid var(--primary)' : '1px solid var(--border)',
+                  background: selectedCity === c.cityId ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
+                  transition: 'all 0.2s',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                  <MapPin size={20} color={selectedCity === c.cityId ? '#6366f1' : 'var(--text-muted)'} />
+                  <div style={{ fontWeight: 700, fontSize: 16 }}>{c.cityName}</div>
+                  <span style={{ fontSize: 11, marginLeft: 'auto', color: 'var(--text-muted)' }}>{c.voucherCount} vouchers</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <div style={{ textAlign: 'center', padding: '8px 4px', background: 'rgba(99,102,241,0.06)', borderRadius: 6 }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Expected</div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {(c.totalExpected || 0).toLocaleString()}</div>
+                  </div>
+                  <div style={{ textAlign: 'center', padding: '8px 4px', background: 'rgba(34,197,94,0.06)', borderRadius: 6 }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Received</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#22c55e' }}>₨ {(c.totalReceived || 0).toLocaleString()}</div>
+                  </div>
+                  <div style={{ textAlign: 'center', padding: '8px 4px', background: c.totalPending > 0 ? 'rgba(239,68,68,0.06)' : 'rgba(34,197,94,0.06)', borderRadius: 6 }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Pending</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: c.totalPending > 0 ? '#ef4444' : '#22c55e' }}>₨ {(c.totalPending || 0).toLocaleString()}</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 10, justifyContent: 'center' }}>
+                  {c.pendingCount > 0 && <span className="badge badge-danger" style={{ fontSize: 10 }}>{c.pendingCount} Pending</span>}
+                  {c.partialCount > 0 && <span className="badge badge-warning" style={{ fontSize: 10 }}>{c.partialCount} Partial</span>}
+                  {c.paidCount > 0 && <span className="badge badge-success" style={{ fontSize: 10 }}>{c.paidCount} Paid</span>}
+                </div>
+              </div>
+            ))}
+            {citySummaries.length === 0 && (
+              <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <DollarSign size={48} style={{ opacity: 0.2, marginBottom: 8 }} />
+                <p>No cash recovery records found.</p>
+              </div>
+            )}
+          </div>
+
+          {/* Drill-down: Vouchers for selected city */}
+          {selectedCity && selectedCityData && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h3 style={{ fontSize: 16, margin: 0 }}>
+                  {selectedCityData.cityName} — Recovery Details
+                </h3>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {['', 'PENDING', 'PARTIAL', 'PAID'].map(s => (
+                    <button key={s} className="btn-secondary btn-sm"
+                      onClick={() => { setStatusFilter(s); setCurrentPage(1); }}
+                      style={{
+                        background: statusFilter === s ? 'var(--primary)' : undefined,
+                        color: statusFilter === s ? '#fff' : undefined,
+                      }}>
+                      {s || 'All'}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Voucher</th><th>Vehicle</th><th>Date</th><th>Expected</th><th>Received</th><th>Remaining</th><th>Status</th><th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map(r => (
+                      <tr key={r.id}>
+                        <td style={{ fontWeight: 500 }}>#{r.voucher?.id}</td>
+                        <td>{r.voucher?.vehicleNumber}</td>
+                        <td style={{ fontSize: 12 }}>{r.voucher?.voucherDate ? new Date(r.voucher.voucherDate).toLocaleDateString() : '—'}</td>
+                        <td>₨ {(r.expectedAmount || 0).toLocaleString()}</td>
+                        <td style={{ color: '#22c55e' }}>₨ {(r.receivedAmount || 0).toLocaleString()}</td>
+                        <td style={{ color: r.remaining > 0 ? '#ef4444' : '#22c55e', fontWeight: 600 }}>
+                          ₨ {(r.remaining || 0).toLocaleString()}
+                        </td>
+                        <td>
+                          <span className={`badge badge-${r.status === 'PAID' ? 'success' : r.status === 'PARTIAL' ? 'warning' : 'danger'}`}>
+                            {r.status}
+                          </span>
+                        </td>
+                        <td>
+                          {r.status !== 'PAID' && r.expectedAmount > 0 && (
+                            <button className="btn-primary btn-sm" onClick={() => setPaymentModal(r)}
+                              style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                              <DollarSign size={12} /> Pay
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {records.length === 0 && (
+                      <tr><td colSpan="8" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No records found.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+                <Pagination currentPage={currentPage} totalPages={totalPages} setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize} />
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {/* Payment Modal */}
+      {paymentModal && (
+        <div className="modal-overlay" onClick={() => setPaymentModal(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 450 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Add Payment — Voucher #{paymentModal.voucher?.id}</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setPaymentModal(null)}><X size={14} /></button>
             </div>
+
+            <div style={{ padding: 12, background: 'rgba(99,102,241,0.04)', borderRadius: 8, marginBottom: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span>Expected: ₨ {(paymentModal.expectedAmount || 0).toLocaleString()}</span>
+                <span>Received: ₨ {(paymentModal.receivedAmount || 0).toLocaleString()}</span>
+                <span style={{ color: '#ef4444', fontWeight: 600 }}>Remaining: ₨ {(paymentModal.remaining || 0).toLocaleString()}</span>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">Amount</label>
+              <input className="form-input" type="number" min="1" value={paymentForm.amount} onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })} autoFocus />
+            </div>
+            <div className="form-row" style={{ marginBottom: 12 }}>
+              <div className="form-group">
+                <label className="form-label">Method</label>
+                <select className="form-select" value={paymentForm.paymentMethod} onChange={e => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}>
+                  <option value="CASH">Cash</option>
+                  <option value="BANK">Bank Transfer</option>
+                  <option value="CHEQUE">Cheque</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Date</label>
+                <input className="form-input" type="date" value={paymentForm.paymentDate} onChange={e => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })} />
+              </div>
+            </div>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Remarks</label>
+              <input className="form-input" value={paymentForm.remarks} onChange={e => setPaymentForm({ ...paymentForm, remarks: e.target.value })} placeholder="Optional..." />
+            </div>
+            <button className="btn-primary" onClick={handleAddPayment} disabled={savingPayment} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <CheckCircle size={16} /> {savingPayment ? 'Saving...' : 'Add Payment'}
+            </button>
           </div>
         </div>
       )}

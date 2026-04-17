@@ -93,7 +93,7 @@ router.get('/voucher/:id', async (req, res, next) => {
         <div class="info-grid">
           <div class="info-box">
             <div class="info-label">Voucher Number</div>
-            <div class="info-val">V-${voucher.id.toString().padStart(4, '0')}</div>
+            <div class="info-val">#${voucher.id}</div>
           </div>
           <div class="info-box">
             <div class="info-label">Date</div>

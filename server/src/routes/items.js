@@ -16,6 +16,7 @@ router.get('/', async (req, res) => {
     if (req.query.paginate === 'false') {
       const items = await prisma.item.findMany({
         where: whereClause,
+        include: { subItems: true },
         orderBy: { name: 'asc' },
       });
       return res.json({ data: items, total: items.length, page: 1, limit: items.length });
@@ -24,6 +25,7 @@ router.get('/', async (req, res) => {
     const [data, total] = await Promise.all([
       prisma.item.findMany({
         where: whereClause,
+        include: { subItems: true },
         skip,
         take: limit,
         orderBy: { name: 'asc' },
@@ -85,5 +87,19 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
 });
 
 
+
+// GET /api/items/history — Item change history
+router.get('/history', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const logs = await prisma.auditLog.findMany({
+      where: { entity: { in: ['ITEM', 'SUB_ITEM'] } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json({ data: logs });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch item history.' });
+  }
+});
 
 module.exports = router;

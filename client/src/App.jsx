@@ -15,6 +15,7 @@ import AdminCash from './pages/AdminCash';
 import AdminBackup from './pages/AdminBackup';
 import AdminSettings from './pages/AdminSettings';
 import AdminAudit from './pages/AdminAudit';
+import VoucherProceed from './pages/VoucherProceed';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
@@ -148,6 +149,7 @@ function App() {
             <Route path="/" element={isAdmin ? <Navigate to="/dashboard" /> : <Navigate to="/vouchers" />} />
             <Route path="/voucher/new" element={<VoucherCreate />} />
             <Route path="/vouchers" element={<VoucherList isAdmin={isAdmin} />} />
+            <Route path="/vouchers/proceed" element={<VoucherProceed />} />
             <Route path="/voucher/:id" element={<VoucherDetail isAdmin={isAdmin} />} />
             {isAdmin && (
               <Route element={<ProtectedRoute adminOnly={true} />}>

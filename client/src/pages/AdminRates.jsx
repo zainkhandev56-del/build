@@ -133,22 +133,28 @@ export default function AdminRates() {
       </div>
 
       {/* City Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 }}>
-        {cities.map(c => (
-          <div
-            key={c.id}
-            onClick={() => { const newCity = selectedCity === String(c.id) ? null : String(c.id); setSelectedCity(newCity); handleNewRate(newCity); }}
-            style={{
-              padding: '14px 10px', borderRadius: 10, textAlign: 'center', cursor: 'pointer',
-              border: selectedCity === String(c.id) ? '2px solid var(--primary)' : '1px solid var(--border)',
-              background: selectedCity === String(c.id) ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
-              transition: 'all 0.2s',
-            }}
-          >
-            <MapPin size={20} color={selectedCity === String(c.id) ? '#6366f1' : 'var(--text-muted)'} style={{ marginBottom: 4 }} />
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
-          </div>
-        ))}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 24 }}>
+        {cities.map(c => {
+          const rateCount = generalRates.length > 0 && selectedCity === String(c.id) ? generalRates.length : 0;
+          return (
+            <div
+              key={c.id}
+              onClick={() => { const newCity = selectedCity === String(c.id) ? null : String(c.id); setSelectedCity(newCity); handleNewRate(newCity); }}
+              style={{
+                padding: '16px 12px', borderRadius: 10, textAlign: 'center', cursor: 'pointer',
+                border: selectedCity === String(c.id) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                background: selectedCity === String(c.id) ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
+                transition: 'all 0.2s',
+              }}
+            >
+              <MapPin size={22} color={selectedCity === String(c.id) ? '#6366f1' : 'var(--text-muted)'} style={{ marginBottom: 6 }} />
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+              {selectedCity === String(c.id) && rateCount > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{rateCount} rates</div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Rate Form (only when city selected) */}

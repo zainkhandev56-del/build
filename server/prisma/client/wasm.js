@@ -131,6 +131,8 @@ exports.Prisma.CityScalarFieldEnum = {
   id: 'id',
   name: 'name',
   isActive: 'isActive',
+  deliveryChargeType: 'deliveryChargeType',
+  deliveryChargePercent: 'deliveryChargePercent',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 };
@@ -140,8 +142,12 @@ exports.Prisma.PartyScalarFieldEnum = {
   name: 'name',
   cityId: 'cityId',
   itemId: 'itemId',
+  subItemId: 'subItemId',
   rent: 'rent',
   labor: 'labor',
+  biltyCharges: 'biltyCharges',
+  partyType: 'partyType',
+  ttEnabled: 'ttEnabled',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 };
@@ -153,6 +159,14 @@ exports.Prisma.ItemScalarFieldEnum = {
   isActive: 'isActive',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
+};
+
+exports.Prisma.SubItemScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  itemId: 'itemId',
+  isActive: 'isActive',
+  createdAt: 'createdAt'
 };
 
 exports.Prisma.GeneralRateScalarFieldEnum = {
@@ -194,6 +208,7 @@ exports.Prisma.VoucherScalarFieldEnum = {
   vehicleRent: 'vehicleRent',
   grandTotal: 'grandTotal',
   cancelReason: 'cancelReason',
+  dayClosedAt: 'dayClosedAt',
   createdAt: 'createdAt'
 };
 
@@ -206,6 +221,7 @@ exports.Prisma.BiltyScalarFieldEnum = {
   partyId: 'partyId',
   itemId: 'itemId',
   subCity: 'subCity',
+  senderName: 'senderName',
   quantity: 'quantity',
   rent: 'rent',
   labor: 'labor',
@@ -213,6 +229,8 @@ exports.Prisma.BiltyScalarFieldEnum = {
   tt: 'tt',
   advance: 'advance',
   commission: 'commission',
+  isFree: 'isFree',
+  isPaid: 'isPaid',
   status: 'status',
   cancelReason: 'cancelReason',
   createdAt: 'createdAt'
@@ -270,6 +288,7 @@ exports.Prisma.ModelName = {
   City: 'City',
   Party: 'Party',
   Item: 'Item',
+  SubItem: 'SubItem',
   GeneralRate: 'GeneralRate',
   RateHistory: 'RateHistory',
   Voucher: 'Voucher',

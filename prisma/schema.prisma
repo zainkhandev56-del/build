@@ -2,7 +2,9 @@
 // https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  output        = "./client"
+  binaryTargets = ["native", "windows"]
 }
 
 datasource db {
@@ -25,26 +27,40 @@ model User {
 // ─── Master Data ───
 
 model City {
-  id       Int      @id @default(autoincrement())
-  name     String
-  isActive Boolean  @default(true) @map("is_active")
+  id                    Int      @id @default(autoincrement())
+  name                  String
+  isActive              Boolean  @default(true) @map("is_active")
+  deliveryChargeType    String   @default("NET") @map("delivery_charge_type")
+  deliveryChargePercent Int      @default(0) @map("delivery_charge_percent")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
   generalRates  GeneralRate[]
-  partyRates    PartyRate[]
   vouchers      Voucher[]
   bilties       Bilty[]
+  parties       Party[]
 
   @@map("cities")
 }
 
 model Party {
-  id       Int      @id @default(autoincrement())
-  name     String
-  contact  String?
-  isActive Boolean  @default(true) @map("is_active")
+  id           Int      @id @default(autoincrement())
+  name         String
+  cityId       Int      @map("city_id")
+  itemId       Int?     @map("item_id")
+  subItemId    Int?     @map("sub_item_id")
+  rent         Int      @default(0)
+  labor        Int      @default(0)
+  biltyCharges Int      @default(0) @map("bilty_charges")
+  partyType    String   @default("SENDER") @map("party_type")
+  ttEnabled    Boolean  @default(false) @map("tt_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  partyRates PartyRate[]
-  bilties    Bilty[]
+  city     City     @relation(fields: [cityId], references: [id])
+  item     Item?    @relation(fields: [itemId], references: [id])
+  subItem  SubItem? @relation(fields: [subItemId], references: [id])
+  bilties  Bilty[]
 
   @@map("parties")
 }
@@ -54,13 +70,29 @@ model Item {
   name     String
   chargeBy String   @default("QTY") @map("charge_by")
   isActive Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   generalRates GeneralRate[]
-  partyRates   PartyRate[]
   bilties      Bilty[]
   rateHistory  RateHistory[]
+  parties      Party[]
+  subItems     SubItem[]
 
   @@map("items")
+}
+
+model SubItem {
+  id       Int      @id @default(autoincrement())
+  name     String
+  itemId   Int      @map("item_id")
+  isActive Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  item     Item     @relation(fields: [itemId], references: [id])
+  parties  Party[]
+
+  @@map("sub_items")
 }
 
 // ─── Rates ───
@@ -69,8 +101,8 @@ model GeneralRate {
   id        Int     @id @default(autoincrement())
   cityId    Int     @map("city_id")
   itemId    Int     @map("item_id")
-  rentRate  Decimal @map("rent_rate")
-  laborRate Decimal @map("labor_rate")
+  rentRate  Int     @default(0) @map("rent_rate")
+  laborRate Int     @default(0) @map("labor_rate")
 
   city City @relation(fields: [cityId], references: [id])
   item Item @relation(fields: [itemId], references: [id])
@@ -79,31 +111,15 @@ model GeneralRate {
   @@map("general_rates")
 }
 
-model PartyRate {
-  id        Int     @id @default(autoincrement())
-  partyId   Int     @map("party_id")
-  cityId    Int     @map("city_id")
-  itemId    Int     @map("item_id")
-  rentRate  Decimal @map("rent_rate")
-  laborRate Decimal @map("labor_rate")
-
-  party Party @relation(fields: [partyId], references: [id])
-  city  City  @relation(fields: [cityId], references: [id])
-  item  Item  @relation(fields: [itemId], references: [id])
-
-  @@unique([partyId, cityId, itemId])
-  @@map("party_rates")
-}
-
 model RateHistory {
   id        Int      @id @default(autoincrement())
   itemId    Int      @map("item_id")
   cityId    Int      @map("city_id")
   partyId   Int?     @map("party_id")
-  oldRent   Decimal  @map("old_rent")
-  newRent   Decimal  @map("new_rent")
-  oldLabor  Decimal  @map("old_labor")
-  newLabor  Decimal  @map("new_labor")
+  oldRent   Int      @default(0) @map("old_rent")
+  newRent   Int      @default(0) @map("new_rent")
+  oldLabor  Int      @default(0) @map("old_labor")
+  newLabor  Int      @default(0) @map("new_labor")
   changedBy String   @map("changed_by")
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -114,33 +130,27 @@ model RateHistory {
 
 // ─── Operations ───
 
-model Vehicle {
-  id            Int     @id @default(autoincrement())
-  vehicleNumber String  @map("vehicle_number")
-  driverName    String? @map("driver_name")
-  isActive      Boolean @default(true) @map("is_active")
-
-  vouchers Voucher[]
-
-  @@map("vehicles")
-}
-
 model Voucher {
   id               Int           @id @default(autoincrement())
   voucherDate      DateTime      @default(now()) @map("voucher_date")
-  vehicleId        Int           @map("vehicle_id")
+  vehicleNumber    String        @map("vehicle_number")
+  driverName       String?       @map("driver_name")
   cityId           Int           @map("city_id")
   status           String        @default("OPEN")
-  totalRent        Decimal       @default(0) @map("total_rent")
-  totalLabor       Decimal       @default(0) @map("total_labor")
-  totalBiltyCharges Decimal      @default(0) @map("total_bilty_charges")
-  totalTt          Decimal       @default(0) @map("total_tt")
-  totalAdvance     Decimal       @default(0) @map("total_advance")
-  grandTotal       Decimal       @default(0) @map("grand_total")
+  isPaid           Boolean       @default(false) @map("is_paid")
+  totalRent        Int           @default(0) @map("total_rent")
+  totalLabor       Int           @default(0) @map("total_labor")
+  totalBiltyCharges Int          @default(0) @map("total_bilty_charges")
+  totalTt          Int           @default(0) @map("total_tt")
+  totalAdvance     Int           @default(0) @map("total_advance")
+  totalCommission  Int           @default(0) @map("total_commission")
+  deliveryCharges  Int           @default(0) @map("delivery_charges")
+  vehicleRent      Int           @default(0) @map("vehicle_rent")
+  grandTotal       Int           @default(0) @map("grand_total")
   cancelReason     String?       @map("cancel_reason")
+  dayClosedAt      DateTime?     @map("day_closed_at")
   createdAt        DateTime      @default(now()) @map("created_at")
 
-  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
   city         City          @relation(fields: [cityId], references: [id])
   bilties      Bilty[]
   cashRecovery CashRecovery?
@@ -150,19 +160,23 @@ model Voucher {
 
 model Bilty {
   id           Int      @id @default(autoincrement())
-  biltyNumber  String   @unique @map("bilty_number")
+  biltyNumber  String   @map("bilty_number")
   biltyDate    DateTime @default(now()) @map("bilty_date")
   voucherId    Int?     @map("voucher_id")
   cityId       Int      @map("city_id")
   partyId      Int      @map("party_id")
   itemId       Int      @map("item_id")
-  quantity     Decimal  @default(0)
-  weight       Decimal?
-  rent         Decimal  @default(0)
-  labor        Decimal  @default(0)
-  biltyCharges Decimal  @default(0) @map("bilty_charges")
-  tt           Decimal  @default(0)
-  advance      Decimal  @default(0)
+  subCity      String?  @map("sub_city")
+  senderName   String?  @map("sender_name")
+  quantity     Int      @default(0)
+  rent         Int      @default(0)
+  labor        Int      @default(0)
+  biltyCharges Int      @default(0) @map("bilty_charges")
+  tt           Int      @default(0)
+  advance      Int      @default(0)
+  commission   Int      @default(0)
+  isFree       Boolean  @default(false) @map("is_free")
+  isPaid       Boolean  @default(false) @map("is_paid")
   status       String   @default("OPEN")
   cancelReason String?  @map("cancel_reason")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -180,9 +194,9 @@ model Bilty {
 model CashRecovery {
   id             Int           @id @default(autoincrement())
   voucherId      Int           @unique @map("voucher_id")
-  expectedAmount Decimal       @default(0) @map("expected_amount")
-  receivedAmount Decimal       @default(0) @map("received_amount")
-  remaining      Decimal       @default(0)
+  expectedAmount Int           @default(0) @map("expected_amount")
+  receivedAmount Int           @default(0) @map("received_amount")
+  remaining      Int           @default(0)
   status         String        @default("PENDING")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
@@ -195,7 +209,7 @@ model CashRecovery {
 model CashPayment {
   id             Int      @id @default(autoincrement())
   recoveryId     Int      @map("recovery_id")
-  amount         Decimal
+  amount         Int      @default(0)
   paymentDate    DateTime @default(now()) @map("payment_date")
   paymentMethod  String?  @map("payment_method")
   remarks        String?

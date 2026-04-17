@@ -23,6 +23,7 @@ app.use('/api/items', require('./routes/items'));
 app.use('/api/rates', require('./routes/rates'));
 app.use('/api/bilties', require('./routes/bilties'));
 app.use('/api/vouchers', require('./routes/vouchers'));
+app.use('/api/subitems', require('./routes/subitems'));
 app.use('/api/cash', require('./routes/cash'));
 app.use('/api/backup', require('./routes/backup'));
 app.use('/api/print', require('./routes/print'));

@@ -56,19 +56,27 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
 // PUT /api/cities/:id — Update city (admin)
 router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
-    let { name, isActive } = req.body;
+    let { name, isActive, deliveryChargeType, deliveryChargePercent } = req.body;
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Valid city name required.' });
       name = name.trim();
     }
 
+    const updateData = {};
+    if (name !== undefined) updateData.name = name;
+    if (isActive !== undefined) updateData.isActive = isActive;
+    if (deliveryChargeType !== undefined) updateData.deliveryChargeType = deliveryChargeType;
+    if (deliveryChargePercent !== undefined) updateData.deliveryChargePercent = parseInt(deliveryChargePercent) || 0;
+
     const city = await prisma.city.update({
       where: { id: parseInt(req.params.id) },
-      data: { ...(name !== undefined && { name }), ...(isActive !== undefined && { isActive }) },
+      data: updateData,
     });
     const changes = [];
     if (name !== undefined) changes.push(`Name changed to ${name}`);
     if (isActive !== undefined) changes.push(`Status changed to ${isActive ? 'Active' : 'Deactive'}`);
+    if (deliveryChargeType !== undefined) changes.push(`Delivery charge type: ${deliveryChargeType}`);
+    if (deliveryChargePercent !== undefined) changes.push(`Delivery charge %: ${deliveryChargePercent}`);
     await logAudit('UPDATE', 'CITY', city.id, changes.join(' | '), req.user.username);
     res.json(city);
   } catch (err) {
@@ -77,5 +85,19 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
 });
 
 
+
+// GET /api/cities/history — City change history
+router.get('/history', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const logs = await prisma.auditLog.findMany({
+      where: { entity: 'CITY' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json({ data: logs });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch city history.' });
+  }
+});
 
 module.exports = router;

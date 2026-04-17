@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { vouchersAPI, biltiesAPI } from '../services/api';
 import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
-import { CheckCircle, XCircle, DollarSign, Printer } from 'lucide-react';
+import { CheckCircle, XCircle, Printer, Gift, DollarSign } from 'lucide-react';
 
 export default function VoucherDetail({ isAdmin }) {
   const { id } = useParams();
@@ -17,11 +17,21 @@ export default function VoucherDetail({ isAdmin }) {
   const [closing, setClosing] = useState(false);
 
   function loadVoucher() {
-    vouchersAPI.get(id).then(res => { 
-      setVoucher(res.data); 
-      setDeliveryCharges(res.data.deliveryCharges || '');
-      setVehicleRent(res.data.vehicleRent || '');
-      setLoading(false); 
+    vouchersAPI.get(id).then(res => {
+      const v = res.data;
+      setVoucher(v);
+      setDeliveryCharges(v.deliveryCharges || '');
+      setVehicleRent(v.vehicleRent || '');
+
+      // Auto-fill delivery charges from city config if not yet set
+      if ((v.deliveryCharges === 0 || !v.deliveryCharges) && v.city?.deliveryChargePercent > 0) {
+        const percent = v.city.deliveryChargePercent;
+        const base = v.city.deliveryChargeType === 'RENT' ? (v.totalRent || 0) : (v.grandTotal || 0);
+        const autoValue = Math.round((base * percent) / 100);
+        setDeliveryCharges(autoValue);
+      }
+
+      setLoading(false);
     });
   }
 
@@ -45,25 +55,18 @@ export default function VoucherDetail({ isAdmin }) {
   }
 
   async function handleCloseVoucher() {
+    if (!bilties.length) return toast.error('Cannot close voucher without bilties. Add bilties first.');
     if (!window.confirm('Close this voucher with the entered deductions? Closed vouchers are admin-only.')) return;
     setClosing(true);
     try {
-      await vouchersAPI.close(voucher.id, { 
-        deliveryCharges: parseInt(deliveryCharges) || 0, 
-        vehicleRent: parseInt(vehicleRent) || 0 
+      await vouchersAPI.close(voucher.id, {
+        deliveryCharges: parseInt(deliveryCharges) || 0,
+        vehicleRent: parseInt(vehicleRent) || 0
       });
       toast.success('Voucher closed');
       loadVoucher();
-    } catch { toast.error('Failed to close'); } 
+    } catch { toast.error('Failed to close'); }
     finally { setClosing(false); }
-  }
-
-  async function handleTogglePaid() {
-    try {
-      await vouchersAPI.markPaid(voucher.id);
-      toast.success(voucher.isPaid ? 'Unmarked as PAID' : 'Marked as PAID');
-      loadVoucher();
-    } catch { toast.error('Failed'); }
   }
 
   async function handleSaveDeductions() {
@@ -83,6 +86,22 @@ export default function VoucherDetail({ isAdmin }) {
     window.open(`http://localhost:3001/api/print/voucher/${voucher.id}?token=${token}`, '_blank');
   }
 
+  async function handleMarkBiltyPaid(biltyId) {
+    try {
+      await biltiesAPI.markPaid(biltyId);
+      toast.success('Bilty paid status toggled');
+      loadVoucher();
+    } catch { toast.error('Failed'); }
+  }
+
+  async function handleMarkBiltyFree(biltyId) {
+    try {
+      await biltiesAPI.markFree(biltyId);
+      toast.success('Bilty marked as free');
+      loadVoucher();
+    } catch { toast.error('Failed'); }
+  }
+
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading...</div>;
   if (!voucher) return <div style={{ padding: 40, textAlign: 'center' }}>Not found</div>;
 
@@ -95,7 +114,6 @@ export default function VoucherDetail({ isAdmin }) {
         <div>
           <h1 className="page-title">
             Voucher #{voucher.id}
-            {voucher.isPaid && <span style={{ marginLeft: 12, padding: '4px 12px', background: '#22c55e', color: '#fff', borderRadius: 6, fontSize: 14, fontWeight: 700 }}>PAID</span>}
           </h1>
           <p className="page-subtitle">
             {voucher.vehicleNumber} {voucher.driverName ? `(${voucher.driverName})` : ''} — {voucher.city?.name}<br/>
@@ -108,7 +126,7 @@ export default function VoucherDetail({ isAdmin }) {
           </span>
           <button className="btn-secondary" onClick={handlePrint} style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Printer size={16} /> Print</button>
           {isOpen && (
-            <button className="btn-secondary" onClick={() => navigate(`/voucher/new`)} style={{ fontSize: 13 }}>+ Add More Bilties</button>
+            <button className="btn-secondary" onClick={() => navigate(`/voucher/new?voucherId=${voucher.id}`)} style={{ fontSize: 13 }}>+ Add More Bilties</button>
           )}
           <Link to="/vouchers" className="btn-secondary">← Back</Link>
         </div>
@@ -137,6 +155,11 @@ export default function VoucherDetail({ isAdmin }) {
           <div className="form-group" style={{ flex: 1, minWidth: 150 }}>
             <label className="form-label" style={{ fontSize: 13 }}>Delivery Charges (−)</label>
             <input className="form-input" type="number" min="0" step="1" value={deliveryCharges} onChange={e => setDeliveryCharges(e.target.value)} disabled={!isOpen} style={{ fontSize: 16, fontWeight: 600 }} placeholder="0" />
+            {voucher.city?.deliveryChargePercent > 0 && (
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                Auto: {voucher.city.deliveryChargePercent}% of {voucher.city.deliveryChargeType === 'RENT' ? 'Rent' : 'Net'}
+              </div>
+            )}
           </div>
           <div className="form-group" style={{ flex: 1, minWidth: 150 }}>
             <label className="form-label" style={{ fontSize: 13 }}>Vehicle Rent (−)</label>
@@ -155,12 +178,6 @@ export default function VoucherDetail({ isAdmin }) {
             <button className="btn-secondary" onClick={handleSaveDeductions} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               Save Deductions
             </button>
-            <button onClick={handleTogglePaid} style={{ 
-              display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 14, border: 'none',
-              background: voucher.isPaid ? '#22c55e' : 'rgba(34,197,94,0.1)', color: voucher.isPaid ? '#fff' : '#22c55e'
-            }}>
-              <DollarSign size={18} /> {voucher.isPaid ? 'PAID ✓' : 'Mark as PAID'}
-            </button>
             <div style={{ marginLeft: 'auto' }}>
               <button className="btn-primary" onClick={handleCloseVoucher} disabled={closing} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 20px' }}>
                 <CheckCircle size={18} /> {closing ? 'Closing...' : 'Close Voucher'}
@@ -177,34 +194,56 @@ export default function VoucherDetail({ isAdmin }) {
           <thead>
             <tr>
               <th>Sr</th><th>Bilty #</th><th>Party</th><th>Item</th><th>Sub-City</th><th>Qty</th>
-              <th>Rent</th><th>Labor</th><th>Comm.</th><th>Adv.</th>
-              {isAdmin && isOpen && <th style={{ width: 60 }}></th>}
+              <th>Rent</th><th>Labor</th><th>Comm.</th><th>Adv.</th><th>Net</th>
+              <th style={{ width: 80 }}></th>
             </tr>
           </thead>
           <tbody>
-            {bilties.map((b, i) => (
-              <tr key={b.id}>
-                <td>{i + 1}</td>
-                <td style={{ fontWeight: 500 }}>{b.biltyNumber}</td>
-                <td>{b.party?.name}</td>
-                <td>{b.item?.name}</td>
-                <td>{b.subCity || '—'}</td>
-                <td>{b.quantity}</td>
-                <td>₨ {(b.rent || 0).toLocaleString()}</td>
-                <td>₨ {(b.labor || 0).toLocaleString()}</td>
-                <td>₨ {(b.commission || 0).toLocaleString()}</td>
-                <td style={{ color: 'var(--success)' }}>+₨ {(b.advance || 0).toLocaleString()}</td>
-                {isAdmin && isOpen && (
-                  <td>
-                    <button onClick={() => setDetachTarget(b.id)} className="btn-secondary btn-sm" style={{ padding: 4 }} title="Detach">
-                      <XCircle size={14} color="var(--danger)" />
-                    </button>
+            {bilties.map((b, i) => {
+              const biltyNet = (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0);
+              return (
+                <tr key={b.id} style={{ opacity: b.isFree ? 0.5 : 1 }}>
+                  <td>{i + 1}</td>
+                  <td style={{ fontWeight: 500 }}>
+                    {b.biltyNumber}
+                    {b.isPaid && <DollarSign size={12} color="#22c55e" style={{ marginLeft: 4 }} />}
+                    {b.isFree && <Gift size={12} color="#f59e0b" style={{ marginLeft: 4 }} />}
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td>{b.party?.name}</td>
+                  <td>{b.item?.name}</td>
+                  <td>{b.subCity || '—'}</td>
+                  <td>{b.quantity}</td>
+                  <td>₨ {(b.rent || 0).toLocaleString()}</td>
+                  <td>₨ {(b.labor || 0).toLocaleString()}</td>
+                  <td>₨ {(b.commission || 0).toLocaleString()}</td>
+                  <td style={{ color: 'var(--success)' }}>+₨ {(b.advance || 0).toLocaleString()}</td>
+                  <td style={{ fontWeight: 600 }}>₨ {biltyNet.toLocaleString()}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {isOpen && (
+                        <>
+                          <button onClick={() => handleMarkBiltyPaid(b.id)} className="btn-secondary btn-sm" style={{ padding: 4 }} title={b.isPaid ? 'Unmark Paid' : 'Mark Paid'}>
+                            <DollarSign size={12} color={b.isPaid ? '#22c55e' : 'var(--text-muted)'} />
+                          </button>
+                          {!b.isFree && (
+                            <button onClick={() => handleMarkBiltyFree(b.id)} className="btn-secondary btn-sm" style={{ padding: 4 }} title="Free Bilty">
+                              <Gift size={12} color="var(--text-muted)" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {isAdmin && isOpen && (
+                        <button onClick={() => setDetachTarget(b.id)} className="btn-secondary btn-sm" style={{ padding: 4 }} title="Detach">
+                          <XCircle size={14} color="var(--danger)" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
             {bilties.length === 0 && (
-              <tr><td colSpan="11" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No bilties.</td></tr>
+              <tr><td colSpan="12" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No bilties.</td></tr>
             )}
           </tbody>
         </table>

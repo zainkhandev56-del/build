@@ -24,6 +24,7 @@ export const citiesAPI = {
   list: (params) => api.get('/cities', { params }),
   create: (data) => api.post('/cities', data),
   update: (id, data) => api.put(`/cities/${id}`, data),
+  history: () => api.get('/cities/history'),
 };
 
 // ─── Parties ───
@@ -38,6 +39,14 @@ export const itemsAPI = {
   list: (params) => api.get('/items', { params }),
   create: (data) => api.post('/items', data),
   update: (id, data) => api.put(`/items/${id}`, data),
+  history: () => api.get('/items/history'),
+};
+
+// ─── Sub-Items ───
+export const subItemsAPI = {
+  list: (params) => api.get('/subitems', { params }),
+  create: (data) => api.post('/subitems', data),
+  update: (id, data) => api.put(`/subitems/${id}`, data),
 };
 
 // ─── Rates ───
@@ -58,6 +67,8 @@ export const biltiesAPI = {
   create: (data) => api.post('/bilties', data),
   update: (id, data) => api.put(`/bilties/${id}`, data),
   cancel: (id, reason) => api.put(`/bilties/${id}/cancel`, { cancelReason: reason }),
+  markPaid: (id) => api.put(`/bilties/${id}/mark-paid`),
+  markFree: (id) => api.put(`/bilties/${id}/mark-free`),
 };
 
 export const vouchersAPI = {
@@ -70,12 +81,15 @@ export const vouchersAPI = {
   close: (id, payload = {}) => api.put(`/vouchers/${id}/close`, payload),
   markPaid: (id) => api.put(`/vouchers/${id}/paid`),
   cancel: (id, reason) => api.put(`/vouchers/${id}/cancel`, { cancelReason: reason }),
+  closeDay: () => api.put('/vouchers/close-day'),
+  groupedByVehicle: (params) => api.get('/vouchers/grouped-by-vehicle', { params }),
 };
 
 // ─── Cash Recovery ───
 export const cashAPI = {
   list: (params) => api.get('/cash', { params }),
   addPayment: (id, data) => api.put(`/cash/${id}/payment`, data),
+  byCity: (params) => api.get('/cash/by-city', { params }),
 };
 
 // ─── Backup ───

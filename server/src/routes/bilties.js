@@ -70,8 +70,9 @@ router.get('/:id', async (req, res) => {
 // POST /api/bilties — Create bilty (accepts direct rent/labor override)
 router.post('/', async (req, res) => {
   try {
-    let { biltyNumber, biltyDate, cityId, partyId, itemId, itemName, quantity, 
-          rent, labor, biltyCharges, tt, advance, commission, subCity, voucherId } = req.body;
+    let { biltyNumber, biltyDate, cityId, partyId, itemId, itemName, quantity,
+          rent, labor, biltyCharges, tt, advance, commission, subCity, voucherId,
+          senderName, isFree, isPaid } = req.body;
 
     if (!biltyNumber || !cityId || !partyId || !itemId) {
       return res.status(400).json({ error: 'biltyNumber, cityId, partyId, itemId required.' });
@@ -106,8 +107,10 @@ router.post('/', async (req, res) => {
     // If rent/labor NOT provided by user, auto-calculate
     if (finalRent === null || finalLabor === null) {
       const rate = await lookupRate(parseInt(cityId), parseInt(itemId), parseInt(partyId));
-      if (finalRent === null) finalRent = qty * parseInt(rate.rentRate || 0);
-      if (finalLabor === null) finalLabor = qty * parseInt(rate.laborRate || 0);
+      // Weight-based: weight / 40 * rate. Quantity-based: qty * rate
+      const chargeQty = item.chargeBy === 'WEIGHT' ? (qty / 40) : qty;
+      if (finalRent === null) finalRent = Math.round(chargeQty * parseInt(rate.rentRate || 0));
+      if (finalLabor === null) finalLabor = Math.round(chargeQty * parseInt(rate.laborRate || 0));
     }
 
     const bilty = await prisma.bilty.create({
@@ -125,6 +128,9 @@ router.post('/', async (req, res) => {
         advance: parseInt(advance) || 0,
         commission: parseInt(commission) || 0,
         subCity: subCity || null,
+        senderName: senderName || null,
+        isFree: isFree === true,
+        isPaid: isPaid === true,
         voucherId: voucherId ? parseInt(voucherId) : null,
       },
       include: { city: true, party: true, item: true },
@@ -143,7 +149,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
 
-    const { biltyNumber, quantity, rent, labor, biltyCharges, tt, advance, commission, subCity, partyId, itemId } = req.body;
+    const { biltyNumber, quantity, rent, labor, biltyCharges, tt, advance, commission, subCity, partyId, itemId, senderName, isFree, isPaid } = req.body;
 
     const updateData = {};
     if (biltyNumber !== undefined) updateData.biltyNumber = biltyNumber;
@@ -157,6 +163,9 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (subCity !== undefined) updateData.subCity = subCity || null;
     if (partyId !== undefined) updateData.partyId = parseInt(partyId);
     if (itemId !== undefined) updateData.itemId = parseInt(itemId);
+    if (senderName !== undefined) updateData.senderName = senderName || null;
+    if (isFree !== undefined) updateData.isFree = isFree === true;
+    if (isPaid !== undefined) updateData.isPaid = isPaid === true;
 
     const bilty = await prisma.bilty.update({
       where: { id: parseInt(req.params.id) },
@@ -186,6 +195,45 @@ router.put('/:id/cancel', authMiddleware, adminOnly, async (req, res) => {
     res.json(bilty);
   } catch (err) {
     res.status(500).json({ error: 'Failed to cancel bilty.' });
+  }
+});
+
+// PUT /api/bilties/:id/mark-paid — Toggle bilty paid status
+router.put('/:id/mark-paid', authMiddleware, async (req, res) => {
+  try {
+    const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
+    if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
+
+    const bilty = await prisma.bilty.update({
+      where: { id: existing.id },
+      data: { isPaid: !existing.isPaid },
+      include: { city: true, party: true, item: true },
+    });
+    res.json(bilty);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to toggle paid status.' });
+  }
+});
+
+// PUT /api/bilties/:id/mark-free — Mark bilty as free (zero all values)
+router.put('/:id/mark-free', authMiddleware, async (req, res) => {
+  try {
+    const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
+    if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
+
+    const bilty = await prisma.bilty.update({
+      where: { id: existing.id },
+      data: {
+        isFree: true,
+        rent: 0, labor: 0, biltyCharges: 0, tt: 0, advance: 0, commission: 0,
+      },
+      include: { city: true, party: true, item: true },
+    });
+    res.json(bilty);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to mark bilty as free.' });
   }
 });
 
