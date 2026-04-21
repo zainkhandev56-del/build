@@ -53,6 +53,29 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/bilties/paid — Paid bilties for a date
+router.get('/paid', async (req, res) => {
+  try {
+    const { date } = req.query;
+    const where = { isPaid: true };
+    if (date) {
+      const d = new Date(date);
+      const dayStart = new Date(d); dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(d); dayEnd.setHours(23, 59, 59, 999);
+      where.biltyDate = { gte: dayStart, lte: dayEnd };
+    }
+    const bilties = await prisma.bilty.findMany({
+      where,
+      include: { city: true, party: true, item: true, voucher: true },
+      orderBy: { biltyDate: 'desc' },
+    });
+    res.json({ data: bilties });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to fetch paid bilties.' });
+  }
+});
+
 // GET /api/bilties/:id
 router.get('/:id', async (req, res) => {
   try {

@@ -1,67 +1,54 @@
 import { useEffect, useState } from 'react';
 import { citiesAPI } from '../../services/api';
-import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings } from 'lucide-react';
+import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin } from 'lucide-react';
 import toast from 'react-hot-toast';
-import Pagination from '../Pagination';
 
 export default function CityManager() {
   const [data, setData] = useState([]);
   const [formData, setFormData] = useState({ name: '' });
   const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [editingId, setEditingId] = useState(null);
-  const [pageSize, setPageSize] = useState(10);
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState([]);
 
   // Delivery charges modal
-  const [deliveryModal, setDeliveryModal] = useState(null); // { id, name, type, percent }
+  const [deliveryModal, setDeliveryModal] = useState(null);
 
-  useEffect(() => { loadData(); }, [currentPage, pageSize, searchQuery]);
+  useEffect(() => { loadData(); }, []);
 
   async function loadData() {
     try {
-      let res;
-      if (searchQuery.trim() !== '') {
-        res = await citiesAPI.list({ all: true, paginate: false });
-        const filtered = res.data.data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()));
-        setTotalPages(Math.ceil(filtered.length / pageSize));
-        setData(filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize));
-      } else {
-        res = await citiesAPI.list({ page: currentPage, limit: pageSize, all: true });
-        setData(res.data.data);
-        setTotalPages(Math.ceil(res.data.total / pageSize));
-      }
+      const res = await citiesAPI.list({ all: true, paginate: false });
+      setData(res.data.data || []);
     } catch {
-      setErrorMsg('Failed to load cities.');
+      toast.error('Failed to load cities.');
     }
   }
 
-  async function handleAdd() {
-    setErrorMsg(''); setSuccessMsg('');
-    if (!formData.name.trim()) { toast.error('Please enter City name'); return; }
+  // Filter cities by search
+  const filteredData = searchQuery.trim()
+    ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    : data;
 
+  async function handleAdd() {
+    if (!formData.name.trim()) { toast.error('Please enter City name'); return; }
     setSaving(true);
     try {
       if (editingId) {
         await citiesAPI.update(editingId, { name: formData.name.trim() });
-        setSuccessMsg('Successfully updated!');
+        toast.success('City updated!');
       } else {
         await citiesAPI.create({ name: formData.name.trim() });
-        setSuccessMsg('Successfully added!');
+        toast.success('City added!');
       }
       setEditingId(null);
       setFormData({ name: '' });
-      setTimeout(() => setSuccessMsg(''), 3000);
       loadData();
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || 'Failed to save city.');
+      toast.error(err.response?.data?.error || 'Failed to save city.');
     } finally {
       setSaving(false);
     }
@@ -70,9 +57,10 @@ export default function CityManager() {
   async function handleToggleStatus(id, currentlyActive) {
     try {
       await citiesAPI.update(id, { isActive: !currentlyActive });
+      toast.success(currentlyActive ? 'City deactivated' : 'City activated');
       loadData();
     } catch {
-      setErrorMsg('Failed to update status.');
+      toast.error('Failed to update status.');
     }
   }
 
@@ -82,7 +70,7 @@ export default function CityManager() {
       setHistoryData(res.data.data || []);
       setShowHistory(true);
     } catch {
-      setErrorMsg('Failed to load history.');
+      toast.error('Failed to load history.');
     }
   }
 
@@ -94,11 +82,10 @@ export default function CityManager() {
         deliveryChargePercent: parseInt(deliveryModal.percent) || 0,
       });
       setDeliveryModal(null);
-      setSuccessMsg('Delivery charges updated!');
-      setTimeout(() => setSuccessMsg(''), 3000);
+      toast.success('Delivery charges updated!');
       loadData();
     } catch {
-      setErrorMsg('Failed to update delivery charges.');
+      toast.error('Failed to update delivery charges.');
     }
   }
 
@@ -108,8 +95,34 @@ export default function CityManager() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // Format history details into readable text
+  function formatHistoryDetails(details) {
+    if (!details) return '';
+    return details.split(' | ').map((part, i) => (
+      <span key={i} style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+        {part}
+      </span>
+    ));
+  }
+
+  // Format relative time
+  function timeAgo(date) {
+    const now = new Date();
+    const d = new Date(date);
+    const diffMs = now - d;
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    if (days < 7) return `${days}d ago`;
+    return d.toLocaleDateString();
+  }
+
   return (
     <>
+      {/* ─── Add/Edit Form ─── */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ fontSize: 14, margin: 0 }}>{editingId ? 'Edit' : 'Add New'} City</h3>
@@ -117,164 +130,220 @@ export default function CityManager() {
             <button className="btn-secondary btn-sm" onClick={() => { setEditingId(null); setFormData({ name: '' }); }}>Cancel Edit</button>
           )}
         </div>
-        <div className="form-row">
-          <div className="form-group">
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+          <div className="form-group" style={{ flex: 1 }}>
             <label className="form-label">Name</label>
-            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} placeholder="City name" />
+            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })}
+              placeholder="City name" onKeyDown={e => e.key === 'Enter' && handleAdd()} />
           </div>
+          <button className="btn-primary" onClick={handleAdd} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '6px', height: 42 }}>
+            {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Save</> : <><Plus size={16} /> Add</>)}
+          </button>
         </div>
-
-        {errorMsg && (
-          <div className="error-msg" style={{ marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><XCircle size={16} /> {errorMsg}</div>
-            <button type="button" onClick={() => setErrorMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={16} /></button>
-          </div>
-        )}
-        {successMsg && (
-          <div style={{ color: 'var(--success)', fontSize: 13, marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle size={16} /> {successMsg}</div>
-            <button type="button" onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={16} /></button>
-          </div>
-        )}
-
-        <button className="btn-primary" onClick={handleAdd} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: 16 }}>
-          {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Save Changes</> : <><Plus size={16} /> Add</>)}
-        </button>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 16 }}>
-        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Cities</h3>
+      {/* ─── Header with Search & History ─── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Cities <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({filteredData.length})</span></h3>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
-          <div style={{ position: 'relative', width: 250 }}>
-            <Search size={16} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--text-muted)' }} />
-            <input
-              className="form-input"
-              placeholder="Search..."
-              style={{ width: '100%', paddingLeft: 34 }}
-              value={searchQuery}
-              onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-            />
+          <div style={{ position: 'relative', width: 220 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+            <input className="form-input" placeholder="Search..." style={{ paddingLeft: 32, fontSize: 13 }}
+              value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           </div>
         </div>
       </div>
 
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th style={{ paddingLeft: 16 }}>Name</th>
-              <th>Delivery Charges</th>
-              <th style={{ width: '100px' }}>Status</th>
-              <th style={{ width: '220px' }}>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data || []).length === 0 ? (
-              <tr><td colSpan="4" style={{ textAlign: 'center', padding: 20 }}>No records found.</td></tr>
-            ) : data.map(d => (
-              <tr key={d.id}>
-                <td style={{ fontWeight: 500 }}>{d.name}</td>
-                <td>
-                  {d.deliveryChargePercent > 0 ? (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      by <strong style={{ color: 'var(--primary)' }}>{d.deliveryChargeType === 'RENT' ? 'Rent' : 'Net'}</strong> — <strong style={{ color: 'var(--text-primary)' }}>{d.deliveryChargePercent}%</strong>
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Not set</span>
-                  )}
-                </td>
-                <td>
+      {/* ─── City Cards Grid ─── */}
+      {filteredData.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+          <MapPin size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
+          <p>No cities found.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {filteredData.map(d => (
+            <div key={d.id} style={{
+              padding: '16px 20px', borderRadius: 12,
+              border: '1px solid var(--border)',
+              background: 'var(--bg-card)',
+              opacity: d.isActive !== false ? 1 : 0.6,
+              transition: 'all 0.2s',
+            }}>
+              {/* Top Row: Name + Status + Actions */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: d.deliveryChargePercent > 0 ? 12 : 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <MapPin size={18} color="var(--primary)" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <button
                     onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
-                    className={`badge badge-${d.isActive !== false ? 'success' : 'danger'}`}
-                    style={{ cursor: 'pointer', border: 'none', padding: '4px 10px', borderRadius: 6, fontWeight: 600, fontSize: 12 }}
+                    style={{
+                      cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                      background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                      color: d.isActive !== false ? '#22c55e' : '#ef4444',
+                    }}
                   >
                     {d.isActive !== false ? 'Active' : 'Deactive'}
                   </button>
-                </td>
-                <td>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {d.isActive !== false && (
-                      <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)}>Update</button>
-                    )}
-                    <button className="btn-secondary btn-sm" onClick={() => setDeliveryModal({
-                      id: d.id, name: d.name,
-                      type: d.deliveryChargeType || 'NET',
-                      percent: d.deliveryChargePercent || 0,
-                    })} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Settings size={12} /> Delivery
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Pagination
-          currentPage={currentPage} totalPages={totalPages}
-          setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize}
-        />
-      </div>
+                  {d.isActive !== false && (
+                    <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12 }}>Edit</button>
+                  )}
+                  <button className="btn-secondary btn-sm" onClick={() => setDeliveryModal({
+                    id: d.id, name: d.name,
+                    type: d.deliveryChargeType || 'NET',
+                    percent: d.deliveryChargePercent || 0,
+                  })} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                    <Settings size={12} /> Delivery
+                  </button>
+                </div>
+              </div>
 
-      {/* History Modal */}
+              {/* Delivery Charges - Full Width Highlighted Bar */}
+              {d.deliveryChargePercent > 0 && (
+                <div style={{
+                  padding: '10px 16px', borderRadius: 8, marginTop: 4,
+                  background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(118,75,162,0.08))',
+                  border: '1px solid rgba(99,102,241,0.15)',
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Delivery Charges</span>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                      background: d.deliveryChargeType === 'RENT' ? 'rgba(245,158,11,0.15)' : 'rgba(34,197,94,0.15)',
+                      color: d.deliveryChargeType === 'RENT' ? '#f59e0b' : '#22c55e',
+                    }}>
+                      {d.deliveryChargeType === 'RENT' ? 'By Rent' : 'By Net'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>
+                    {d.deliveryChargePercent}%
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ─── History Modal — Timeline Style ─── */}
       {showHistory && (
         <div className="modal-overlay" onClick={() => setShowHistory(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 700, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>City History</h3>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 550, maxHeight: '80vh', overflow: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <History size={18} /> City History
+              </h3>
               <button className="btn-secondary btn-sm" onClick={() => setShowHistory(false)}><X size={14} /></button>
             </div>
             {historyData.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 20 }}>No history yet.</p>
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
+                <p>No history yet.</p>
+              </div>
             ) : (
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr><th>Date</th><th>Action</th><th>Details</th><th>By</th></tr>
-                  </thead>
-                  <tbody>
-                    {historyData.map(h => (
-                      <tr key={h.id}>
-                        <td style={{ fontSize: 12 }}>{new Date(h.createdAt).toLocaleString()}</td>
-                        <td><span className={`badge badge-${h.action === 'CREATE' ? 'success' : 'info'}`}>{h.action}</span></td>
-                        <td style={{ fontSize: 12 }}>{h.details}</td>
-                        <td style={{ fontSize: 12 }}>{h.performedBy}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div style={{ position: 'relative', paddingLeft: 24 }}>
+                {/* Timeline line */}
+                <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
+
+                {historyData.map((h, i) => (
+                  <div key={h.id} style={{ position: 'relative', marginBottom: i < historyData.length - 1 ? 20 : 0, paddingBottom: 4 }}>
+                    {/* Timeline dot */}
+                    <div style={{
+                      position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%',
+                      background: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
+                      border: '2px solid var(--bg-card)',
+                    }} />
+
+                    {/* Content card */}
+                    <div style={{
+                      padding: '12px 16px', borderRadius: 10,
+                      background: 'rgba(0,0,0,0.08)',
+                      border: '1px solid var(--border)',
+                    }}>
+                      {/* Header: Action + Time */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <span style={{
+                          padding: '2px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                          background: h.action === 'CREATE' ? 'rgba(34,197,94,0.12)' : h.action === 'UPDATE' ? 'rgba(99,102,241,0.12)' : 'rgba(239,68,68,0.12)',
+                          color: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
+                        }}>
+                          {h.action}
+                        </span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Clock size={10} /> {timeAgo(h.createdAt)}
+                        </span>
+                      </div>
+
+                      {/* Details */}
+                      <div style={{ marginBottom: 4 }}>
+                        {formatHistoryDetails(h.details)}
+                      </div>
+
+                      {/* Footer: User + Exact date */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <User size={10} /> {h.performedBy}
+                        </span>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                          {new Date(h.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Delivery Charges Modal */}
+      {/* ─── Delivery Charges Modal ─── */}
       {deliveryModal && (
         <div className="modal-overlay" onClick={() => setDeliveryModal(null)}>
           <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 450 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Delivery Charges — {deliveryModal.name}</h3>
               <button className="btn-secondary btn-sm" onClick={() => setDeliveryModal(null)}><X size={14} /></button>
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Calculate By</label>
-                <select className="form-select" value={deliveryModal.type} onChange={e => setDeliveryModal({ ...deliveryModal, type: e.target.value })}>
-                  <option value="NET">Net Amount</option>
-                  <option value="RENT">Rent</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Percentage (%)</label>
-                <input className="form-input" type="number" min="0" max="100" value={deliveryModal.percent} onChange={e => setDeliveryModal({ ...deliveryModal, percent: e.target.value })} />
-              </div>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Calculate By</label>
+              <select className="form-select" value={deliveryModal.type} onChange={e => setDeliveryModal({ ...deliveryModal, type: e.target.value })}>
+                <option value="NET">Net Amount</option>
+                <option value="RENT">Rent</option>
+              </select>
             </div>
-            <button className="btn-primary" onClick={handleSaveDelivery} style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Save size={16} /> Save
+            <div className="form-group" style={{ marginBottom: 20 }}>
+              <label className="form-label">Percentage (%)</label>
+              <input className="form-input" type="number" min="0" max="100" value={deliveryModal.percent}
+                onChange={e => setDeliveryModal({ ...deliveryModal, percent: e.target.value })}
+                style={{ fontSize: 24, fontWeight: 700, textAlign: 'center', padding: '12px 16px' }} />
+            </div>
+
+            {/* Preview */}
+            <div style={{
+              padding: '12px 16px', borderRadius: 8, marginBottom: 20,
+              background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(118,75,162,0.08))',
+              border: '1px solid rgba(99,102,241,0.15)',
+              textAlign: 'center',
+            }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Preview: </span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                {deliveryModal.percent || 0}% of {deliveryModal.type === 'RENT' ? 'Rent' : 'Net Amount'}
+              </span>
+            </div>
+
+            <button className="btn-primary" onClick={handleSaveDelivery} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Save size={16} /> Save Delivery Charges
             </button>
           </div>
         </div>

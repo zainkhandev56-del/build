@@ -4099,6 +4099,7 @@ export namespace Prisma {
     rent: number | null
     labor: number | null
     biltyCharges: number | null
+    tt: number | null
   }
 
   export type PartySumAggregateOutputType = {
@@ -4109,6 +4110,7 @@ export namespace Prisma {
     rent: number | null
     labor: number | null
     biltyCharges: number | null
+    tt: number | null
   }
 
   export type PartyMinAggregateOutputType = {
@@ -4120,6 +4122,7 @@ export namespace Prisma {
     rent: number | null
     labor: number | null
     biltyCharges: number | null
+    tt: number | null
     partyType: string | null
     ttEnabled: boolean | null
     createdAt: Date | null
@@ -4135,6 +4138,7 @@ export namespace Prisma {
     rent: number | null
     labor: number | null
     biltyCharges: number | null
+    tt: number | null
     partyType: string | null
     ttEnabled: boolean | null
     createdAt: Date | null
@@ -4150,6 +4154,7 @@ export namespace Prisma {
     rent: number
     labor: number
     biltyCharges: number
+    tt: number
     partyType: number
     ttEnabled: number
     createdAt: number
@@ -4166,6 +4171,7 @@ export namespace Prisma {
     rent?: true
     labor?: true
     biltyCharges?: true
+    tt?: true
   }
 
   export type PartySumAggregateInputType = {
@@ -4176,6 +4182,7 @@ export namespace Prisma {
     rent?: true
     labor?: true
     biltyCharges?: true
+    tt?: true
   }
 
   export type PartyMinAggregateInputType = {
@@ -4187,6 +4194,7 @@ export namespace Prisma {
     rent?: true
     labor?: true
     biltyCharges?: true
+    tt?: true
     partyType?: true
     ttEnabled?: true
     createdAt?: true
@@ -4202,6 +4210,7 @@ export namespace Prisma {
     rent?: true
     labor?: true
     biltyCharges?: true
+    tt?: true
     partyType?: true
     ttEnabled?: true
     createdAt?: true
@@ -4217,6 +4226,7 @@ export namespace Prisma {
     rent?: true
     labor?: true
     biltyCharges?: true
+    tt?: true
     partyType?: true
     ttEnabled?: true
     createdAt?: true
@@ -4319,6 +4329,7 @@ export namespace Prisma {
     rent: number
     labor: number
     biltyCharges: number
+    tt: number
     partyType: string
     ttEnabled: boolean
     createdAt: Date
@@ -4353,6 +4364,7 @@ export namespace Prisma {
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
+    tt?: boolean
     partyType?: boolean
     ttEnabled?: boolean
     createdAt?: boolean
@@ -4373,6 +4385,7 @@ export namespace Prisma {
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
+    tt?: boolean
     partyType?: boolean
     ttEnabled?: boolean
     createdAt?: boolean
@@ -4391,6 +4404,7 @@ export namespace Prisma {
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
+    tt?: boolean
     partyType?: boolean
     ttEnabled?: boolean
     createdAt?: boolean
@@ -4427,6 +4441,7 @@ export namespace Prisma {
       rent: number
       labor: number
       biltyCharges: number
+      tt: number
       partyType: string
       ttEnabled: boolean
       createdAt: Date
@@ -4836,6 +4851,7 @@ export namespace Prisma {
     readonly rent: FieldRef<"Party", 'Int'>
     readonly labor: FieldRef<"Party", 'Int'>
     readonly biltyCharges: FieldRef<"Party", 'Int'>
+    readonly tt: FieldRef<"Party", 'Int'>
     readonly partyType: FieldRef<"Party", 'String'>
     readonly ttEnabled: FieldRef<"Party", 'Boolean'>
     readonly createdAt: FieldRef<"Party", 'DateTime'>
@@ -15695,6 +15711,7 @@ export namespace Prisma {
     rent: 'rent',
     labor: 'labor',
     biltyCharges: 'biltyCharges',
+    tt: 'tt',
     partyType: 'partyType',
     ttEnabled: 'ttEnabled',
     createdAt: 'createdAt',
@@ -16060,6 +16077,7 @@ export namespace Prisma {
     rent?: IntFilter<"Party"> | number
     labor?: IntFilter<"Party"> | number
     biltyCharges?: IntFilter<"Party"> | number
+    tt?: IntFilter<"Party"> | number
     partyType?: StringFilter<"Party"> | string
     ttEnabled?: BoolFilter<"Party"> | boolean
     createdAt?: DateTimeFilter<"Party"> | Date | string
@@ -16079,6 +16097,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
     partyType?: SortOrder
     ttEnabled?: SortOrder
     createdAt?: SortOrder
@@ -16101,6 +16120,7 @@ export namespace Prisma {
     rent?: IntFilter<"Party"> | number
     labor?: IntFilter<"Party"> | number
     biltyCharges?: IntFilter<"Party"> | number
+    tt?: IntFilter<"Party"> | number
     partyType?: StringFilter<"Party"> | string
     ttEnabled?: BoolFilter<"Party"> | boolean
     createdAt?: DateTimeFilter<"Party"> | Date | string
@@ -16120,6 +16140,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
     partyType?: SortOrder
     ttEnabled?: SortOrder
     createdAt?: SortOrder
@@ -16143,6 +16164,7 @@ export namespace Prisma {
     rent?: IntWithAggregatesFilter<"Party"> | number
     labor?: IntWithAggregatesFilter<"Party"> | number
     biltyCharges?: IntWithAggregatesFilter<"Party"> | number
+    tt?: IntWithAggregatesFilter<"Party"> | number
     partyType?: StringWithAggregatesFilter<"Party"> | string
     ttEnabled?: BoolWithAggregatesFilter<"Party"> | boolean
     createdAt?: DateTimeWithAggregatesFilter<"Party"> | Date | string
@@ -17094,6 +17116,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -17113,6 +17136,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -17125,6 +17149,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -17144,6 +17169,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -17160,6 +17186,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -17171,6 +17198,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -17186,6 +17214,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -18267,6 +18296,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
     partyType?: SortOrder
     ttEnabled?: SortOrder
     createdAt?: SortOrder
@@ -18281,6 +18311,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
   }
 
   export type PartyMaxOrderByAggregateInput = {
@@ -18292,6 +18323,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
     partyType?: SortOrder
     ttEnabled?: SortOrder
     createdAt?: SortOrder
@@ -18307,6 +18339,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
     partyType?: SortOrder
     ttEnabled?: SortOrder
     createdAt?: SortOrder
@@ -18321,6 +18354,7 @@ export namespace Prisma {
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
+    tt?: SortOrder
   }
 
   export type IntNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -20196,6 +20230,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -20213,6 +20248,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -20368,6 +20404,7 @@ export namespace Prisma {
     rent?: IntFilter<"Party"> | number
     labor?: IntFilter<"Party"> | number
     biltyCharges?: IntFilter<"Party"> | number
+    tt?: IntFilter<"Party"> | number
     partyType?: StringFilter<"Party"> | string
     ttEnabled?: BoolFilter<"Party"> | boolean
     createdAt?: DateTimeFilter<"Party"> | Date | string
@@ -20735,6 +20772,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -20752,6 +20790,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -20934,6 +20973,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -20951,6 +20991,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -21492,6 +21533,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -21510,6 +21552,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -21659,6 +21702,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -21677,6 +21721,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -21990,6 +22035,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -22155,6 +22201,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22172,6 +22219,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22187,6 +22235,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22334,6 +22383,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -22475,6 +22525,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22492,6 +22543,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22507,6 +22559,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22543,6 +22596,7 @@ export namespace Prisma {
     rent?: number
     labor?: number
     biltyCharges?: number
+    tt?: number
     partyType?: string
     ttEnabled?: boolean
     createdAt?: Date | string
@@ -22554,6 +22608,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22571,6 +22626,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -22586,6 +22642,7 @@ export namespace Prisma {
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
     partyType?: StringFieldUpdateOperationsInput | string
     ttEnabled?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string

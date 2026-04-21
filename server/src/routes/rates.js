@@ -117,13 +117,15 @@ router.get('/party', async (req, res) => {
     
     const parties = await prisma.party.findMany({
       where,
-      include: { city: true, item: true },
+      include: { city: true, item: true, subItem: true },
       orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
     });
     const rates = parties.map(p => ({
       id: p.id, partyId: p.id, cityId: p.cityId, itemId: p.itemId,
       rentRate: p.rent, laborRate: p.labor,
-      party: p, city: p.city, item: p.item
+      biltyCharges: p.biltyCharges || 0, tt: p.tt || 0,
+      ttEnabled: p.ttEnabled, partyType: p.partyType,
+      party: p, city: p.city, item: p.item, subItem: p.subItem,
     }));
     res.json(rates);
   } catch (err) {

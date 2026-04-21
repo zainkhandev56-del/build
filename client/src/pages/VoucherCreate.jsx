@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { vouchersAPI, biltiesAPI, citiesAPI, itemsAPI, partiesAPI, ratesAPI } from '../services/api';
-import { Plus, ArrowRight, Edit, DollarSign, Gift } from 'lucide-react';
+import { Plus, ArrowRight, Edit, Gift, Trash2, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function VoucherCreate() {
@@ -11,27 +11,31 @@ export default function VoucherCreate() {
   const [step, setStep] = useState(existingVoucherId ? 2 : 1);
   const [session, setSession] = useState(null);
 
-  // Step 1 State
   const [cities, setCities] = useState([]);
   const [formVoucher, setFormVoucher] = useState({
     voucherDate: new Date().toISOString().split('T')[0],
     vehicleNumber: '', driverName: '', cityId: '',
   });
 
-  // Step 2 State
   const [items, setItems] = useState([]);
   const [parties, setParties] = useState([]);
   const [biltyForm, setBiltyForm] = useState({
     biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '',
-    quantity: '',
-    rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '',
+    quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '',
+    isPaid: false,
   });
   const [sessionBilties, setSessionBilties] = useState([]);
   const [selectedItemObj, setSelectedItemObj] = useState(null);
   const [editingBiltyId, setEditingBiltyId] = useState(null);
-
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Sub-items for selected item
+  const [availableSubItems, setAvailableSubItems] = useState([]);
+  const [selectedSubItems, setSelectedSubItems] = useState([]); // [{subItemId, quantity}]
+
+  // Sort bilties
+  const [sortBy, setSortBy] = useState('default'); // default, subCity, party
 
   useEffect(() => {
     Promise.all([
@@ -45,7 +49,6 @@ export default function VoucherCreate() {
     }).catch(console.error);
   }, []);
 
-  // Load existing voucher if voucherId provided (for "Add More Bilties")
   useEffect(() => {
     if (!existingVoucherId) return;
     vouchersAPI.get(existingVoucherId).then(res => {
@@ -58,19 +61,24 @@ export default function VoucherCreate() {
         cityId: String(res.data.cityId),
       });
       setStep(2);
-    }).catch(() => {
-      toast.error('Failed to load voucher');
-      navigate('/vouchers');
-    });
+    }).catch(() => { toast.error('Failed to load voucher'); navigate('/vouchers'); });
   }, [existingVoucherId]);
 
-  // Step 1: Start voucher session
+  // Load sub-items when item changes
+  useEffect(() => {
+    if (!selectedItemObj || !(selectedItemObj.subItems || []).filter(s => s.isActive).length) {
+      setAvailableSubItems([]);
+      setSelectedSubItems([]);
+      return;
+    }
+    const active = selectedItemObj.subItems.filter(s => s.isActive);
+    setAvailableSubItems(active);
+  }, [selectedItemObj]);
+
   async function handleStartSession(e) {
     e.preventDefault();
-    setError('');
     if (!formVoucher.cityId) return toast.error('Please select a City first');
     if (!formVoucher.vehicleNumber.trim()) return toast.error('Please enter Vehicle Number');
-    if (!formVoucher.voucherDate) return toast.error('Please select a Date');
     setSaving(true);
     try {
       const res = await vouchersAPI.create({
@@ -81,32 +89,29 @@ export default function VoucherCreate() {
       });
       setSession(res.data);
       setStep(2);
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to start session');
-    } finally { setSaving(false); }
+    } catch (err) { toast.error(err.response?.data?.error || 'Failed'); }
+    finally { setSaving(false); }
   }
 
-  // Auto-lookup rate when item/party/quantity changes
+  // Rate lookup — fix: only use party rate if item matches
   useEffect(() => {
     if (step !== 2 || !session?.cityId) return;
-
-    // Find item by name
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
     setSelectedItemObj(matchItem || null);
-
     if (!matchItem) return;
 
-    // Determine which party to use for rate lookup
-    // If sender name matches a known party, use sender's rates
+    // Find party for rate lookup
     let lookupPartyId = null;
+    // Check sender first (sender parties only)
     const senderName = biltyForm.senderName?.trim();
     if (senderName) {
-      const senderParty = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId);
-      if (senderParty) lookupPartyId = senderParty.id;
+      const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER');
+      if (sp && sp.itemId === matchItem.id && sp.rent > 0) lookupPartyId = sp.id;
     }
+    // Then check receiver party — only if party's item matches OR party has no specific item
     if (!lookupPartyId) {
-      const matchParty = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
-      if (matchParty) lookupPartyId = matchParty.id;
+      const rp = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
+      if (rp && (rp.itemId === matchItem.id || !rp.itemId) && rp.rent > 0) lookupPartyId = rp.id;
     }
 
     ratesAPI.lookup(session.cityId, matchItem.id, lookupPartyId)
@@ -114,8 +119,6 @@ export default function VoucherCreate() {
         const qty = parseInt(biltyForm.quantity) || 0;
         const rentRate = parseInt(res.data.rentRate || 0);
         const laborRate = parseInt(res.data.laborRate || 0);
-
-        // Weight-based: weight / 40 * rate. Quantity-based: qty * rate
         let calcRent, calcLabor;
         if (matchItem.chargeBy === 'WEIGHT') {
           calcRent = Math.round((qty / 40) * rentRate);
@@ -124,45 +127,44 @@ export default function VoucherCreate() {
           calcRent = qty * rentRate;
           calcLabor = qty * laborRate;
         }
-
-        setBiltyForm(prev => ({
-          ...prev,
-          rent: calcRent,
-          labor: calcLabor,
-        }));
-      })
-      .catch(() => {});
+        setBiltyForm(prev => ({ ...prev, rent: calcRent, labor: calcLabor }));
+      }).catch(() => {});
   }, [biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, biltyForm.quantity, session?.cityId, items, parties, step]);
 
-  // Calculate bilty net amount in real-time
+  // Auto-fill bilty charges + TT from party when party selected
+  useEffect(() => {
+    if (step !== 2 || !session?.cityId || !biltyForm.partyName.trim()) return;
+    const matchParty = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
+    if (matchParty) {
+      setBiltyForm(prev => ({
+        ...prev,
+        biltyCharges: matchParty.biltyCharges > 0 ? matchParty.biltyCharges : prev.biltyCharges,
+        tt: matchParty.ttEnabled && matchParty.tt > 0 ? matchParty.tt : prev.tt,
+      }));
+    }
+  }, [biltyForm.partyName]);
+
   const biltyNetAmount = useMemo(() => {
     return (parseInt(biltyForm.rent) || 0) + (parseInt(biltyForm.labor) || 0) +
            (parseInt(biltyForm.biltyCharges) || 0) + (parseInt(biltyForm.tt) || 0) +
            (parseInt(biltyForm.advance) || 0);
-    // Commission excluded from net per client requirement
   }, [biltyForm.rent, biltyForm.labor, biltyForm.biltyCharges, biltyForm.tt, biltyForm.advance]);
 
-  // Add bilty to session
   async function handleAddBilty(e) {
     e.preventDefault();
-    setError('');
-
-    // Validate required fields with toast messages
     if (!biltyForm.biltyNumber.trim()) return toast.error('Please enter Bilty Number');
     if (!biltyForm.partyName.trim()) return toast.error('Please enter Party Name');
     if (!biltyForm.itemName.trim()) return toast.error('Please select an Item');
     if (!biltyForm.quantity || parseInt(biltyForm.quantity) <= 0) return toast.error('Please enter Quantity / Weight');
+    if (!biltyForm.biltyCharges && biltyForm.biltyCharges !== 0 && biltyForm.biltyCharges !== '0') return toast.error('Bilty Charges is required');
 
     setSaving(true);
     try {
-      // Resolve party (find or create)
       const typedPartyName = biltyForm.partyName.trim();
-
       let partyRes = await partiesAPI.create({ name: typedPartyName, cityId: session.cityId });
       const finalPartyId = partyRes.data.id;
       if (!parties.find(p => p.id === finalPartyId)) setParties(prev => [...prev, partyRes.data]);
 
-      // Resolve item (find or create)
       const typedItemName = biltyForm.itemName.trim();
       let matchItem = items.find(i => i.name.toLowerCase() === typedItemName.toLowerCase());
       if (!matchItem) {
@@ -184,6 +186,7 @@ export default function VoucherCreate() {
         tt: parseInt(biltyForm.tt) || 0,
         advance: parseInt(biltyForm.advance) || 0,
         commission: parseInt(biltyForm.commission) || 0,
+        isPaid: biltyForm.isPaid,
       };
 
       if (editingBiltyId) {
@@ -191,71 +194,79 @@ export default function VoucherCreate() {
         toast.success('Bilty updated!');
         setEditingBiltyId(null);
       } else {
-        await biltiesAPI.create({
-          ...biltyData,
-          biltyDate: formVoucher.voucherDate,
-          cityId: session.cityId,
-          voucherId: session.id,
-        });
+        await biltiesAPI.create({ ...biltyData, biltyDate: formVoucher.voucherDate, cityId: session.cityId, voucherId: session.id });
         toast.success('Bilty added!');
       }
 
-      // Reload session
       const vs = await vouchersAPI.get(session.id);
       setSessionBilties(vs.data.bilties || []);
       setSession(vs.data);
-
-      // Reset form
-      setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '' });
+      resetBiltyForm();
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed');
     } finally { setSaving(false); }
   }
 
+  function resetBiltyForm() {
+    setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '', isPaid: false });
+    setSelectedSubItems([]);
+  }
+
   function handleEditBilty(b) {
     setEditingBiltyId(b.id);
     setBiltyForm({
-      biltyNumber: b.biltyNumber,
-      partyName: b.party?.name || '',
-      senderName: b.senderName || '',
-      itemName: b.item?.name || '',
-      subCity: b.subCity || '',
-      quantity: b.quantity || '',
-      rent: b.rent || '',
-      labor: b.labor || '',
-      biltyCharges: b.biltyCharges || '',
-      tt: b.tt || '',
-      advance: b.advance || '',
-      commission: b.commission || '',
+      biltyNumber: b.biltyNumber, partyName: b.party?.name || '', senderName: b.senderName || '',
+      itemName: b.item?.name || '', subCity: b.subCity || '', quantity: b.quantity || '',
+      rent: b.rent || '', labor: b.labor || '', biltyCharges: b.biltyCharges || '',
+      tt: b.tt || '', advance: b.advance || '', commission: b.commission || '', isPaid: b.isPaid || false,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function handleMarkPaid(biltyId) {
+  async function handleDeleteBilty(biltyId) {
+    if (!window.confirm('Delete this bilty?')) return;
     try {
-      await biltiesAPI.markPaid(biltyId);
-      toast.success('Bilty paid status toggled');
+      await biltiesAPI.cancel(biltyId, 'Deleted by operator');
+      toast.success('Bilty deleted');
       const vs = await vouchersAPI.get(session.id);
       setSessionBilties(vs.data.bilties || []);
       setSession(vs.data);
-    } catch { toast.error('Failed'); }
-  }
-
-  async function handleMarkFree(biltyId) {
-    try {
-      await biltiesAPI.markFree(biltyId);
-      toast.success('Bilty marked as free');
-      const vs = await vouchersAPI.get(session.id);
-      setSessionBilties(vs.data.bilties || []);
-      setSession(vs.data);
-    } catch { toast.error('Failed'); }
+    } catch { toast.error('Failed to delete'); }
   }
 
   function handleFreeBiltyForm() {
     setBiltyForm(f => ({ ...f, rent: '0', labor: '0', biltyCharges: '0', tt: '0', advance: '0', commission: '0' }));
   }
 
-  const qtyLabel = selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : selectedItemObj?.chargeBy === 'QTY' ? 'Quantity' : 'Qty / Weight';
+  function handlePaidBiltyForm() {
+    setBiltyForm(f => ({ ...f, isPaid: !f.isPaid }));
+  }
+
+  // Filter sender/receiver in datalists
+  const senderParties = useMemo(() => parties.filter(p => p.cityId === session?.cityId && p.partyType === 'SENDER'), [parties, session?.cityId]);
+  const receiverParties = useMemo(() => parties.filter(p => p.cityId === session?.cityId && p.partyType === 'RECEIVER'), [parties, session?.cityId]);
+
+  // Sort and group bilties
+  const sortedBilties = useMemo(() => {
+    const list = [...sessionBilties].filter(b => b.status !== 'CANCELLED');
+    if (sortBy === 'subCity') list.sort((a, b) => (a.subCity || '').localeCompare(b.subCity || ''));
+    else if (sortBy === 'party') list.sort((a, b) => (a.party?.name || '').localeCompare(b.party?.name || ''));
+    return list;
+  }, [sessionBilties, sortBy]);
+
+  // Group by subCity for display
+  const groupedBilties = useMemo(() => {
+    if (sortBy !== 'subCity') return [{ key: 'all', label: null, bilties: sortedBilties }];
+    const groups = {};
+    sortedBilties.forEach(b => {
+      const key = b.subCity || '—';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(b);
+    });
+    return Object.entries(groups).map(([key, bilties]) => ({ key, label: key, bilties }));
+  }, [sortedBilties, sortBy]);
+
+  const qtyLabel = selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity';
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -289,12 +300,12 @@ export default function VoucherCreate() {
               <input className="form-input" value={formVoucher.driverName} onChange={e => setFormVoucher({ ...formVoucher, driverName: e.target.value })} placeholder="Driver name" />
             </div>
             <div className="form-group">
-              <label className="form-label">Date (auto)</label>
+              <label className="form-label">Date</label>
               <input className="form-input" type="date" value={formVoucher.voucherDate} onChange={e => setFormVoucher({ ...formVoucher, voucherDate: e.target.value })} required />
             </div>
           </div>
           <div className="form-actions" style={{ marginTop: 24 }}>
-            <button type="submit" className="btn-primary" disabled={saving || !formVoucher.vehicleNumber || !formVoucher.cityId} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button type="submit" className="btn-primary" disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               Start Session <ArrowRight size={16}/>
             </button>
             <button type="button" className="btn-secondary" onClick={() => navigate('/vouchers')}>Cancel</button>
@@ -304,22 +315,29 @@ export default function VoucherCreate() {
 
       {step === 2 && session && (
         <>
-          {/* Bilty Entry Form */}
+          {/* ─── Bilty Entry Form ─── */}
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <h3 style={{ fontSize: 15, margin: 0 }}>{editingBiltyId ? 'Edit Bilty' : 'Add Bilty'}</h3>
                 <button type="button" className="btn-secondary btn-sm" onClick={handleFreeBiltyForm} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Gift size={12} /> Free Bilty
+                  <Gift size={12} /> Free
+                </button>
+                <button type="button" onClick={handlePaidBiltyForm}
+                  style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border)', cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                    background: biltyForm.isPaid ? 'rgba(34,197,94,0.15)' : 'transparent',
+                    color: biltyForm.isPaid ? '#22c55e' : 'var(--text-muted)',
+                  }}>
+                  <Wallet size={12} /> Paid
                 </button>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                {/* Real-time net amount */}
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--primary)' }}>
-                  Net: ₨ {biltyNetAmount.toLocaleString()}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {biltyForm.isPaid && <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(34,197,94,0.12)', color: '#22c55e', fontWeight: 600 }}>PAID — excluded from delivery %</span>}
+                <div style={{ padding: '6px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.2)' }}>
+                  <span style={{ fontSize: 18, fontWeight: 800, color: '#22c55e' }}>₨ {biltyNetAmount.toLocaleString()}</span>
                 </div>
                 {editingBiltyId && (
-                  <button className="btn-secondary btn-sm" onClick={() => { setEditingBiltyId(null); setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '' }); }}>Cancel Edit</button>
+                  <button className="btn-secondary btn-sm" onClick={() => { setEditingBiltyId(null); resetBiltyForm(); }}>Cancel Edit</button>
                 )}
               </div>
             </div>
@@ -331,22 +349,22 @@ export default function VoucherCreate() {
                   <input className="form-input" value={biltyForm.biltyNumber} onChange={e => setBiltyForm(f => ({...f, biltyNumber: e.target.value}))} required />
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
-                  <label className="form-label">Party Name</label>
-                  <input className="form-input" list="party-opts" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} placeholder="Type to search or create new..." required />
-                  <datalist id="party-opts">
-                    {parties.filter(p => p.cityId === session.cityId).map(p => <option key={p.id} value={p.name} />)}
+                  <label className="form-label">Receiver</label>
+                  <input className="form-input" list="receiver-opts" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} placeholder="Receiver party..." required />
+                  <datalist id="receiver-opts">
+                    {receiverParties.map(p => <option key={p.id} value={p.name} />)}
                   </datalist>
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
-                  <label className="form-label">Sender Name</label>
+                  <label className="form-label">Sender</label>
                   <input className="form-input" list="sender-opts" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} placeholder="Sender (optional)..." />
                   <datalist id="sender-opts">
-                    {parties.filter(p => p.cityId === session.cityId).map(p => <option key={p.id} value={p.name} />)}
+                    {senderParties.map(p => <option key={p.id} value={p.name} />)}
                   </datalist>
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Item</label>
-                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value}))} placeholder="Type to search or create..." required />
+                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value}))} placeholder="Select item..." required />
                   <datalist id="item-opts">
                     {items.map(i => <option key={i.id} value={i.name} />)}
                   </datalist>
@@ -356,15 +374,15 @@ export default function VoucherCreate() {
               <div className="form-row">
                 <div className="form-group">
                   <label className="form-label">{qtyLabel}</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} />
+                  <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Rent</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.rent} onChange={e => setBiltyForm(f => ({...f, rent: e.target.value}))} />
+                  <input className="form-input" type="number" min="0" value={biltyForm.rent} onChange={e => setBiltyForm(f => ({...f, rent: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Labor</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.labor} onChange={e => setBiltyForm(f => ({...f, labor: e.target.value}))} />
+                  <input className="form-input" type="number" min="0" value={biltyForm.labor} onChange={e => setBiltyForm(f => ({...f, labor: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Sub-City</label>
@@ -373,12 +391,24 @@ export default function VoucherCreate() {
               </div>
 
               <div className="form-row">
-                <div className="form-group"><label className="form-label">Bilty Charges</label><input className="form-input" type="number" min="0" value={biltyForm.biltyCharges} onChange={e => setBiltyForm(f => ({...f, biltyCharges: e.target.value}))} /></div>
-                <div className="form-group"><label className="form-label">TT</label><input className="form-input" type="number" min="0" value={biltyForm.tt} onChange={e => setBiltyForm(f => ({...f, tt: e.target.value}))} /></div>
-                <div className="form-group"><label className="form-label">Commission</label><input className="form-input" type="number" min="0" value={biltyForm.commission} onChange={e => setBiltyForm(f => ({...f, commission: e.target.value}))} /></div>
-                <div className="form-group"><label className="form-label">Advance (+)</label><input className="form-input" type="number" min="0" value={biltyForm.advance} onChange={e => setBiltyForm(f => ({...f, advance: e.target.value}))} /></div>
+                <div className="form-group">
+                  <label className="form-label">Bilty Charges *</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.biltyCharges} onChange={e => setBiltyForm(f => ({...f, biltyCharges: e.target.value}))} onFocus={e => e.target.select()} placeholder="Required" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">TT</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.tt} onChange={e => setBiltyForm(f => ({...f, tt: e.target.value}))} onFocus={e => e.target.select()} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Commission</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.commission} onChange={e => setBiltyForm(f => ({...f, commission: e.target.value}))} onFocus={e => e.target.select()} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Advance (+)</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.advance} onChange={e => setBiltyForm(f => ({...f, advance: e.target.value}))} onFocus={e => e.target.select()} />
+                </div>
                 <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-                  <button type="submit" className="btn-primary" disabled={saving} style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: 6 }}>
+                  <button type="submit" className="btn-primary" disabled={saving} style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: 6, height: 42 }}>
                     {editingBiltyId ? 'Update' : <><Plus size={16} /> Add</>}
                   </button>
                 </div>
@@ -386,65 +416,88 @@ export default function VoucherCreate() {
             </form>
           </div>
 
-          {/* Session Bilties */}
+          {/* ─── Bilties List ─── */}
           <div className="card" style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: 15, marginBottom: 12 }}>Bilties ({sessionBilties.length})</h3>
-            {sessionBilties.length === 0 ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontSize: 15, margin: 0 }}>Bilties ({sortedBilties.length})</h3>
+              <div style={{ display: 'flex', gap: 0, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                {[
+                  { v: 'default', l: 'Default' },
+                  { v: 'subCity', l: 'By Sub-City' },
+                  { v: 'party', l: 'By Party' },
+                ].map(s => (
+                  <button key={s.v} onClick={() => setSortBy(s.v)}
+                    style={{ padding: '4px 10px', border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 600,
+                      background: sortBy === s.v ? 'var(--primary)' : 'transparent',
+                      color: sortBy === s.v ? '#fff' : 'var(--text-muted)',
+                    }}>{s.l}</button>
+                ))}
+              </div>
+            </div>
+
+            {sortedBilties.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>No bilties added yet.</div>
             ) : (
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Bilty #</th><th>Party</th><th>Item</th><th>Sub-City</th><th>Qty</th>
-                      <th>Rent</th><th>Labor</th><th>Comm.</th><th>Adv.</th><th>Net</th><th style={{ width: 90 }}></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sessionBilties.map(b => {
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {groupedBilties.map(group => (
+                  <div key={group.key}>
+                    {group.label && (
+                      <div style={{ padding: '6px 12px', marginBottom: 6, borderRadius: 6, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
+                        {group.label === '—' ? 'No Sub-City' : group.label}
+                        <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-muted)' }}>({group.bilties.length})</span>
+                      </div>
+                    )}
+                    {group.bilties.map(b => {
                       const bNet = (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0);
+                      const nature = b.senderName ? 'S' : 'R';
                       return (
-                        <tr key={b.id} style={{ background: editingBiltyId === b.id ? 'rgba(99,102,241,0.05)' : undefined, opacity: b.isFree ? 0.5 : 1 }}>
-                          <td style={{ fontWeight: 500 }}>
-                            {b.biltyNumber}
-                            {b.isPaid && <DollarSign size={11} color="#22c55e" style={{ marginLeft: 3 }} />}
-                            {b.isFree && <Gift size={11} color="#f59e0b" style={{ marginLeft: 3 }} />}
-                          </td>
-                          <td>{b.party?.name}</td>
-                          <td>{b.item?.name}</td>
-                          <td>{b.subCity || '—'}</td>
-                          <td>{b.quantity}</td>
-                          <td>₨{(b.rent || 0).toLocaleString()}</td>
-                          <td>₨{(b.labor || 0).toLocaleString()}</td>
-                          <td>₨{(b.commission || 0).toLocaleString()}</td>
-                          <td style={{ color: 'var(--success)' }}>+₨{(b.advance || 0).toLocaleString()}</td>
-                          <td style={{ fontWeight: 600 }}>₨{bNet.toLocaleString()}</td>
-                          <td>
-                            <div style={{ display: 'flex', gap: 2 }}>
-                              <button className="btn-secondary btn-sm" onClick={() => handleEditBilty(b)} style={{ padding: '2px 6px' }}>
-                                <Edit size={13} />
-                              </button>
-                              <button className="btn-secondary btn-sm" onClick={() => handleMarkPaid(b.id)} style={{ padding: '2px 6px' }} title={b.isPaid ? 'Unmark Paid' : 'Mark Paid'}>
-                                <DollarSign size={13} color={b.isPaid ? '#22c55e' : 'var(--text-muted)'} />
-                              </button>
-                              {!b.isFree && (
-                                <button className="btn-secondary btn-sm" onClick={() => handleMarkFree(b.id)} style={{ padding: '2px 6px' }} title="Free Bilty">
-                                  <Gift size={13} color="var(--text-muted)" />
-                                </button>
-                              )}
+                        <div key={b.id} style={{
+                          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                          padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)',
+                          background: editingBiltyId === b.id ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
+                          opacity: b.isFree ? 0.5 : 1,
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                            <span style={{ fontWeight: 700, fontSize: 14, minWidth: 40 }}>{b.biltyNumber}</span>
+                            {/* Nature badge */}
+                            <span style={{ padding: '1px 6px', borderRadius: 3, fontSize: 10, fontWeight: 700,
+                              background: nature === 'S' ? 'rgba(99,102,241,0.1)' : 'rgba(245,158,11,0.1)',
+                              color: nature === 'S' ? '#6366f1' : '#f59e0b',
+                            }}>{nature}</span>
+                            <span style={{ fontSize: 13 }}>{b.party?.name}</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.item?.name}</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>x{b.quantity}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                              {b.biltyCharges > 0 && <span>B:{b.biltyCharges}</span>}
+                              {b.tt > 0 && <span>TT:{b.tt}</span>}
+                              {b.advance > 0 && <span style={{ color: '#22c55e' }}>+{b.advance}</span>}
                             </div>
-                          </td>
-                        </tr>
+                            {/* Net amount - large green */}
+                            <span style={{ fontSize: 16, fontWeight: 800, color: '#22c55e', minWidth: 80, textAlign: 'right' }}>
+                              ₨{bNet.toLocaleString()}
+                            </span>
+                            <div style={{ display: 'flex', gap: 2 }}>
+                              <button className="btn-secondary btn-sm" onClick={() => handleEditBilty(b)} style={{ padding: '3px 6px' }} title="Edit">
+                                <Edit size={12} />
+                              </button>
+                              <button className="btn-secondary btn-sm" onClick={() => handleDeleteBilty(b.id)} style={{ padding: '3px 6px' }} title="Delete">
+                                <Trash2 size={12} color="#ef4444" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
           <div className="form-actions">
-            <button className="btn-primary" onClick={() => navigate(`/voucher/${session.id}`)} disabled={sessionBilties.length === 0} style={{ padding: '12px 24px', fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button className="btn-primary" onClick={() => navigate(`/voucher/${session.id}`)} disabled={sortedBilties.length === 0} style={{ padding: '12px 24px', fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
               See Voucher <ArrowRight size={18} />
             </button>
           </div>

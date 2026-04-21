@@ -1,8 +1,8 @@
 import { HashRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { 
-  LayoutDashboard, FileText, ReceiptText, FolderOpen, 
-  Tag, Database, Wallet, HardDrive, Lock, Unlock, Truck, Settings, Activity, Eye, EyeOff, Search
+import {
+  LayoutDashboard, FileText, ReceiptText, FolderOpen,
+  Tag, Database, Wallet, HardDrive, Lock, Unlock, Truck, Settings, Activity, Eye, EyeOff, Search, Palette
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import BiltyList from './pages/BiltyList';
@@ -25,6 +25,19 @@ function App() {
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem('tms_theme') || 'dark');
+
+  // Apply theme
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('tms_theme', theme);
+  }, [theme]);
+
+  const themes = [
+    { id: 'dark', label: 'Dark', color: '#6366f1' },
+    { id: 'midnight', label: 'Midnight', color: '#3b82f6' },
+    { id: 'charcoal', label: 'Charcoal', color: '#a78bfa' },
+  ];
 
   useEffect(() => {
     let timeoutId;
@@ -128,7 +141,23 @@ function App() {
             </div>
           )}
 
-          <div style={{ padding: '0 1rem', marginBottom: '1rem', marginTop: 'auto' }}>
+          {/* Theme Switcher */}
+          <div style={{ padding: '0 1rem', marginBottom: '0.5rem', marginTop: 'auto' }}>
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+              {themes.map(t => (
+                <button key={t.id} onClick={() => setTheme(t.id)} title={t.label}
+                  style={{
+                    width: 28, height: 28, borderRadius: '50%', border: theme === t.id ? `2px solid ${t.color}` : '2px solid transparent',
+                    background: t.color, cursor: 'pointer', transition: 'all 0.2s',
+                    transform: theme === t.id ? 'scale(1.15)' : 'scale(1)',
+                    boxShadow: theme === t.id ? `0 0 8px ${t.color}50` : 'none',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div style={{ padding: '0 1rem', marginBottom: '1rem' }}>
             {isAdmin ? (
               <button className="logout-btn" onClick={() => {
                 setIsAdmin(false);

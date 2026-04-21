@@ -32,6 +32,7 @@ export const partiesAPI = {
   list: (params) => api.get('/parties', { params }),
   create: (data) => api.post('/parties', data),
   update: (id, data) => api.put(`/parties/${id}`, data),
+  history: () => api.get('/parties/history'),
 };
 
 // ─── Items ───
@@ -69,6 +70,7 @@ export const biltiesAPI = {
   cancel: (id, reason) => api.put(`/bilties/${id}/cancel`, { cancelReason: reason }),
   markPaid: (id) => api.put(`/bilties/${id}/mark-paid`),
   markFree: (id) => api.put(`/bilties/${id}/mark-free`),
+  listPaid: (params) => api.get('/bilties/paid', { params }),
 };
 
 export const vouchersAPI = {
@@ -107,6 +109,17 @@ export const printAPI = {
 // ─── Settings ───
 export const settingsAPI = {
   changePassword: (data) => api.put('/settings/password', data),
+};
+
+// ─── Analytics ───
+export const analyticsAPI = {
+  summary: (params) => api.get('/analytics/summary', { params }),
+  revenueTrend: (params) => api.get('/analytics/revenue-trend', { params }),
+  cityProfit: (params) => api.get('/analytics/city-profit', { params }),
+  partyPerformance: (params) => api.get('/analytics/party-performance', { params }),
+  billingComposition: (params) => api.get('/analytics/billing-composition', { params }),
+  itemBreakdown: (params) => api.get('/analytics/item-breakdown', { params }),
+  recoveryStatus: (params) => api.get('/analytics/recovery-status', { params }),
 };
 
 export default api;

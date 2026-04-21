@@ -146,6 +146,7 @@ exports.Prisma.PartyScalarFieldEnum = {
   rent: 'rent',
   labor: 'labor',
   biltyCharges: 'biltyCharges',
+  tt: 'tt',
   partyType: 'partyType',
   ttEnabled: 'ttEnabled',
   createdAt: 'createdAt',

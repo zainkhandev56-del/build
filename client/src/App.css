@@ -2,7 +2,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap');
 
-:root {
+/* ─── Theme: Dark (default) ─── */
+:root, [data-theme="dark"] {
   --bg-primary: #0f0f1a;
   --bg-secondary: #1a1a2e;
   --bg-card: #16213e;
@@ -10,6 +11,7 @@
   --accent: #302b63;
   --accent-light: #4a45a0;
   --accent-glow: rgba(48, 43, 99, 0.3);
+  --primary: #6366f1;
   --text-primary: #e8e8f0;
   --text-secondary: #8888aa;
   --text-muted: #555577;
@@ -23,6 +25,61 @@
   --radius-sm: 8px;
   --shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
   --transition: all 0.2s ease;
+  --sidebar-bg: #0a0a15;
+  --skeleton-base: #1e1e3a;
+  --skeleton-shine: #2a2a50;
+}
+
+/* ─── Theme: Midnight Blue ─── */
+[data-theme="midnight"] {
+  --bg-primary: #0c1222;
+  --bg-secondary: #111b2e;
+  --bg-card: #152238;
+  --bg-card-hover: #1a2d4a;
+  --accent: #1e3a5f;
+  --accent-light: #2d5a8e;
+  --accent-glow: rgba(30, 58, 95, 0.3);
+  --primary: #3b82f6;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border: #1e3048;
+  --border-light: #2d4565;
+  --sidebar-bg: #080e1a;
+  --skeleton-base: #162030;
+  --skeleton-shine: #1e3048;
+}
+
+/* ─── Theme: Charcoal ─── */
+[data-theme="charcoal"] {
+  --bg-primary: #141414;
+  --bg-secondary: #1e1e1e;
+  --bg-card: #252525;
+  --bg-card-hover: #2e2e2e;
+  --accent: #3a3a3a;
+  --accent-light: #505050;
+  --accent-glow: rgba(60, 60, 60, 0.3);
+  --primary: #a78bfa;
+  --text-primary: #f0f0f0;
+  --text-secondary: #a0a0a0;
+  --text-muted: #666;
+  --border: #333;
+  --border-light: #444;
+  --sidebar-bg: #0e0e0e;
+  --skeleton-base: #222;
+  --skeleton-shine: #333;
+}
+
+/* ─── Skeleton Loading Animation ─── */
+@keyframes skeleton-pulse {
+  0% { background-position: -200px 0; }
+  100% { background-position: calc(200px + 100%) 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-shine) 50%, var(--skeleton-base) 75%);
+  background-size: 200px 100%;
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+  border-radius: 6px;
 }
 
 * {

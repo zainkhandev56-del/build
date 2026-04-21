@@ -116,7 +116,7 @@ export default function BiltyList() {
                   <td>₨ {(b.rent || 0).toLocaleString()}</td>
                   <td>₨ {(b.labor || 0).toLocaleString()}</td>
                   <td>
-                    {b.voucher ? <Link to={`/voucher/${b.voucher.id}`} className="badge badge-info">V-{b.voucher.id}</Link> : <span className="badge badge-warning">Unassigned</span>}
+                    {b.voucher ? <Link to={`/voucher/${b.voucher.id}`} className="badge badge-info">#{b.voucher.id}</Link> : <span className="badge badge-warning">Unassigned</span>}
                   </td>
                   <td>
                     <span className={`badge badge-${b.status === 'CANCELLED' ? 'danger' : 'success'}`}>{b.status || 'OPEN'}</span>

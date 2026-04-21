@@ -1,82 +1,65 @@
 import { useEffect, useState } from 'react';
 import { itemsAPI, subItemsAPI } from '../../services/api';
-import { CheckCircle, XCircle, Save, Plus, Search, X, History, Layers } from 'lucide-react';
+import { Save, Plus, Search, X, History, Layers, Package, Clock, User } from 'lucide-react';
 import toast from 'react-hot-toast';
-import Pagination from '../Pagination';
 
 export default function ItemManager() {
   const [data, setData] = useState([]);
   const [formData, setFormData] = useState({ name: '', chargeBy: 'QTY' });
   const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [editingId, setEditingId] = useState(null);
-  const [pageSize, setPageSize] = useState(10);
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState([]);
 
   // Sub-items modal
-  const [subItemModal, setSubItemModal] = useState(null); // { itemId, itemName }
+  const [subItemModal, setSubItemModal] = useState(null);
   const [subItems, setSubItems] = useState([]);
   const [newSubItemName, setNewSubItemName] = useState('');
   const [savingSubItem, setSavingSubItem] = useState(false);
 
-  useEffect(() => { loadData(); }, [currentPage, pageSize, searchQuery]);
+  useEffect(() => { loadData(); }, []);
 
   async function loadData() {
     try {
-      let res;
-      if (searchQuery.trim() !== '') {
-        res = await itemsAPI.list({ all: true, paginate: false });
-        const filtered = res.data.data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()));
-        setTotalPages(Math.ceil(filtered.length / pageSize));
-        setData(filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize));
-      } else {
-        res = await itemsAPI.list({ page: currentPage, limit: pageSize, all: true });
-        setData(res.data.data);
-        setTotalPages(Math.ceil(res.data.total / pageSize));
-      }
+      const res = await itemsAPI.list({ all: true, paginate: false });
+      setData(res.data.data || []);
     } catch {
-      setErrorMsg('Failed to load items.');
+      toast.error('Failed to load items.');
     }
   }
 
-  async function handleAdd() {
-    setErrorMsg(''); setSuccessMsg('');
-    if (!formData.name.trim()) { toast.error('Please enter Item name'); return; }
+  const filteredData = searchQuery.trim()
+    ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    : data;
 
+  async function handleAdd() {
+    if (!formData.name.trim()) { toast.error('Please enter Item name'); return; }
     setSaving(true);
     try {
       if (editingId) {
         await itemsAPI.update(editingId, { name: formData.name.trim(), chargeBy: formData.chargeBy });
-        setSuccessMsg('Successfully updated!');
+        toast.success('Item updated!');
       } else {
         await itemsAPI.create({ name: formData.name.trim(), chargeBy: formData.chargeBy });
-        setSuccessMsg('Successfully added!');
+        toast.success('Item added!');
       }
       setEditingId(null);
       setFormData({ name: '', chargeBy: 'QTY' });
-      setTimeout(() => setSuccessMsg(''), 3000);
       loadData();
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || 'Failed to save item.');
-    } finally {
-      setSaving(false);
-    }
+      toast.error(err.response?.data?.error || 'Failed to save item.');
+    } finally { setSaving(false); }
   }
 
   async function handleToggleStatus(id, currentlyActive) {
     try {
       await itemsAPI.update(id, { isActive: !currentlyActive });
+      toast.success(currentlyActive ? 'Item deactivated' : 'Item activated');
       loadData();
-    } catch {
-      setErrorMsg('Failed to update status.');
-    }
+    } catch { toast.error('Failed to update status.'); }
   }
 
   async function loadHistory() {
@@ -84,9 +67,7 @@ export default function ItemManager() {
       const res = await itemsAPI.history();
       setHistoryData(res.data.data || []);
       setShowHistory(true);
-    } catch {
-      setErrorMsg('Failed to load history.');
-    }
+    } catch { toast.error('Failed to load history.'); }
   }
 
   async function openSubItemModal(item) {
@@ -95,25 +76,22 @@ export default function ItemManager() {
     try {
       const res = await subItemsAPI.list({ itemId: item.id });
       setSubItems(res.data.data || []);
-    } catch {
-      setSubItems([]);
-    }
+    } catch { setSubItems([]); }
   }
 
   async function handleAddSubItem() {
-    if (!newSubItemName.trim()) return;
+    if (!newSubItemName.trim()) { toast.error('Please enter sub-item name'); return; }
     setSavingSubItem(true);
     try {
       await subItemsAPI.create({ name: newSubItemName.trim(), itemId: subItemModal.itemId });
+      toast.success('Sub-item added!');
       setNewSubItemName('');
       const res = await subItemsAPI.list({ itemId: subItemModal.itemId });
       setSubItems(res.data.data || []);
       loadData();
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || 'Failed to add sub-item.');
-    } finally {
-      setSavingSubItem(false);
-    }
+      toast.error(err.response?.data?.error || 'Failed to add sub-item.');
+    } finally { setSavingSubItem(false); }
   }
 
   async function handleToggleSubItem(subItem) {
@@ -122,9 +100,7 @@ export default function ItemManager() {
       const res = await subItemsAPI.list({ itemId: subItemModal.itemId });
       setSubItems(res.data.data || []);
       loadData();
-    } catch {
-      setErrorMsg('Failed to update sub-item.');
-    }
+    } catch { toast.error('Failed to update sub-item.'); }
   }
 
   function handleEditClick(d) {
@@ -133,8 +109,40 @@ export default function ItemManager() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function formatHistoryDetails(details) {
+    if (!details) return '';
+    return details.split(' | ').map((part, i) => (
+      <span key={i} style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{part}</span>
+    ));
+  }
+
+  function timeAgo(date) {
+    const now = new Date();
+    const d = new Date(date);
+    const diffMs = now - d;
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    if (days < 7) return `${days}d ago`;
+    return d.toLocaleDateString();
+  }
+
+  // Sub-item colors for differentiation
+  const subItemColors = [
+    { bg: 'rgba(99,102,241,0.1)', color: '#6366f1', border: 'rgba(99,102,241,0.2)' },
+    { bg: 'rgba(34,197,94,0.1)', color: '#22c55e', border: 'rgba(34,197,94,0.2)' },
+    { bg: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: 'rgba(245,158,11,0.2)' },
+    { bg: 'rgba(236,72,153,0.1)', color: '#ec4899', border: 'rgba(236,72,153,0.2)' },
+    { bg: 'rgba(14,165,233,0.1)', color: '#0ea5e9', border: 'rgba(14,165,233,0.2)' },
+    { bg: 'rgba(168,85,247,0.1)', color: '#a855f7', border: 'rgba(168,85,247,0.2)' },
+  ];
+
   return (
     <>
+      {/* ─── Add/Edit Form ─── */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ fontSize: 14, margin: 0 }}>{editingId ? 'Edit' : 'Add New'} Item</h3>
@@ -142,189 +150,241 @@ export default function ItemManager() {
             <button className="btn-secondary btn-sm" onClick={() => { setEditingId(null); setFormData({ name: '', chargeBy: 'QTY' }); }}>Cancel Edit</button>
           )}
         </div>
-        <div className="form-row">
-          <div className="form-group">
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+          <div className="form-group" style={{ flex: 1 }}>
             <label className="form-label">Name</label>
-            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} placeholder="Item name" />
+            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })}
+              placeholder="Item name" onKeyDown={e => e.key === 'Enter' && handleAdd()} />
           </div>
-          <div className="form-group">
+          <div className="form-group" style={{ minWidth: 140 }}>
             <label className="form-label">Charge By</label>
             <select className="form-select" value={formData.chargeBy} onChange={e => setFormData({ ...formData, chargeBy: e.target.value })}>
               <option value="QTY">Quantity</option>
               <option value="WEIGHT">Weight</option>
             </select>
           </div>
+          <button className="btn-primary" onClick={handleAdd} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '6px', height: 42 }}>
+            {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Save</> : <><Plus size={16} /> Add</>)}
+          </button>
         </div>
-
-        {errorMsg && (
-          <div className="error-msg" style={{ marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><XCircle size={16} /> {errorMsg}</div>
-            <button type="button" onClick={() => setErrorMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={16} /></button>
-          </div>
-        )}
-        {successMsg && (
-          <div style={{ color: 'var(--success)', fontSize: 13, marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle size={16} /> {successMsg}</div>
-            <button type="button" onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={16} /></button>
-          </div>
-        )}
-
-        <button className="btn-primary" onClick={handleAdd} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: 16 }}>
-          {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Save Changes</> : <><Plus size={16} /> Add</>)}
-        </button>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 16 }}>
-        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Items</h3>
+      {/* ─── Header ─── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Items <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({filteredData.length})</span></h3>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
-          <div style={{ position: 'relative', width: 250 }}>
-            <Search size={16} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--text-muted)' }} />
-            <input
-              className="form-input"
-              placeholder="Search..."
-              style={{ width: '100%', paddingLeft: 34 }}
-              value={searchQuery}
-              onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-            />
+          <div style={{ position: 'relative', width: 220 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+            <input className="form-input" placeholder="Search..." style={{ paddingLeft: 32, fontSize: 13 }}
+              value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           </div>
         </div>
       </div>
 
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th style={{ paddingLeft: 16 }}>Name</th>
-              <th>Charge By</th>
-              <th>Sub Items</th>
-              <th style={{ width: '100px' }}>Status</th>
-              <th style={{ width: '250px' }}>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data || []).length === 0 ? (
-              <tr><td colSpan="5" style={{ textAlign: 'center', padding: 20 }}>No records found.</td></tr>
-            ) : data.map(d => (
-              <tr key={d.id}>
-                <td style={{ fontWeight: 500 }}>{d.name}</td>
-                <td><span className={`badge badge-${d.chargeBy === 'WEIGHT' ? 'warning' : 'info'}`}>{d.chargeBy}</span></td>
-                <td>
-                  {(d.subItems || []).length > 0 ? (
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      {d.subItems.filter(s => s.isActive).map(s => (
-                        <span key={s.id} style={{ fontSize: 11, padding: '2px 8px', background: 'rgba(99,102,241,0.1)', color: 'var(--primary)', borderRadius: 4 }}>
-                          {s.name}
-                        </span>
-                      ))}
+      {/* ─── Item Cards ─── */}
+      {filteredData.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+          <Package size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
+          <p>No items found.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {filteredData.map(d => {
+            const activeSubItems = (d.subItems || []).filter(s => s.isActive);
+            const inactiveSubItems = (d.subItems || []).filter(s => !s.isActive);
+            return (
+              <div key={d.id} style={{
+                padding: '16px 20px', borderRadius: 12,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-card)',
+                opacity: d.isActive !== false ? 1 : 0.6,
+                transition: 'all 0.2s',
+              }}>
+                {/* Top Row: Name + Charge Badge + Status + Actions */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ width: 36, height: 36, borderRadius: 8, background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Package size={18} color={d.chargeBy === 'WEIGHT' ? '#f59e0b' : 'var(--primary)'} />
                     </div>
-                  ) : (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>None</span>
-                  )}
-                </td>
-                <td>
-                  <button
-                    onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
-                    className={`badge badge-${d.isActive !== false ? 'success' : 'danger'}`}
-                    style={{ cursor: 'pointer', border: 'none', padding: '4px 10px', borderRadius: 6, fontWeight: 600, fontSize: 12 }}
-                  >
-                    {d.isActive !== false ? 'Active' : 'Deactive'}
-                  </button>
-                </td>
-                <td>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                    <div>
+                      <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
+                    </div>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                      background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.12)' : 'rgba(99,102,241,0.12)',
+                      color: d.chargeBy === 'WEIGHT' ? '#f59e0b' : '#6366f1',
+                    }}>
+                      {d.chargeBy === 'WEIGHT' ? 'Weight' : 'Quantity'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <button
+                      onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
+                      style={{
+                        cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                        background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                        color: d.isActive !== false ? '#22c55e' : '#ef4444',
+                      }}
+                    >
+                      {d.isActive !== false ? 'Active' : 'Deactive'}
+                    </button>
                     {d.isActive !== false && (
-                      <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)}>Update</button>
+                      <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12 }}>Edit</button>
                     )}
-                    <button className="btn-secondary btn-sm" onClick={() => openSubItemModal(d)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Layers size={12} /> Sub Items
+                    <button className="btn-secondary btn-sm" onClick={() => openSubItemModal(d)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                      <Layers size={12} /> Sub Items {activeSubItems.length > 0 && `(${activeSubItems.length})`}
                     </button>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Pagination
-          currentPage={currentPage} totalPages={totalPages}
-          setCurrentPage={setCurrentPage} pageSize={pageSize} setPageSize={setPageSize}
-        />
-      </div>
+                </div>
 
-      {/* History Modal */}
+                {/* Sub Items - Full Width Highlighted Bar with separated chips */}
+                {activeSubItems.length > 0 && (
+                  <div style={{
+                    marginTop: 12, padding: '10px 16px', borderRadius: 8,
+                    background: 'linear-gradient(135deg, rgba(99,102,241,0.04), rgba(168,85,247,0.04))',
+                    border: '1px solid rgba(99,102,241,0.1)',
+                  }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Sub Items
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {activeSubItems.map((s, idx) => {
+                        const colorScheme = subItemColors[idx % subItemColors.length];
+                        return (
+                          <span key={s.id} style={{
+                            fontSize: 13, padding: '5px 14px', fontWeight: 600,
+                            background: colorScheme.bg,
+                            color: colorScheme.color,
+                            border: `1px solid ${colorScheme.border}`,
+                            borderRadius: 20,
+                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                          }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: colorScheme.color, display: 'inline-block' }} />
+                            {s.name}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ─── History Modal — Timeline Style ─── */}
       {showHistory && (
         <div className="modal-overlay" onClick={() => setShowHistory(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 700, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Item History</h3>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 550, maxHeight: '80vh', overflow: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <History size={18} /> Item History
+              </h3>
               <button className="btn-secondary btn-sm" onClick={() => setShowHistory(false)}><X size={14} /></button>
             </div>
             {historyData.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 20 }}>No history yet.</p>
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
+                <p>No history yet.</p>
+              </div>
             ) : (
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr><th>Date</th><th>Action</th><th>Details</th><th>By</th></tr>
-                  </thead>
-                  <tbody>
-                    {historyData.map(h => (
-                      <tr key={h.id}>
-                        <td style={{ fontSize: 12 }}>{new Date(h.createdAt).toLocaleString()}</td>
-                        <td><span className={`badge badge-${h.action === 'CREATE' ? 'success' : 'info'}`}>{h.action}</span></td>
-                        <td style={{ fontSize: 12 }}>{h.details}</td>
-                        <td style={{ fontSize: 12 }}>{h.performedBy}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div style={{ position: 'relative', paddingLeft: 24 }}>
+                <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
+                {historyData.map((h, i) => (
+                  <div key={h.id} style={{ position: 'relative', marginBottom: i < historyData.length - 1 ? 20 : 0 }}>
+                    <div style={{
+                      position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%',
+                      background: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
+                      border: '2px solid var(--bg-card)',
+                    }} />
+                    <div style={{ padding: '12px 16px', borderRadius: 10, background: 'rgba(0,0,0,0.08)', border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <span style={{
+                          padding: '2px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                          background: h.action === 'CREATE' ? 'rgba(34,197,94,0.12)' : h.action === 'UPDATE' ? 'rgba(99,102,241,0.12)' : 'rgba(239,68,68,0.12)',
+                          color: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
+                        }}>
+                          {h.action}
+                        </span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Clock size={10} /> {timeAgo(h.createdAt)}
+                        </span>
+                      </div>
+                      <div style={{ marginBottom: 4 }}>{formatHistoryDetails(h.details)}</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <User size={10} /> {h.performedBy}
+                        </span>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(h.createdAt).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Sub Items Modal */}
+      {/* ─── Sub Items Modal ─── */}
       {subItemModal && (
         <div className="modal-overlay" onClick={() => setSubItemModal(null)}>
           <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 500, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Sub Items — {subItemModal.itemName}</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={18} /> Sub Items — {subItemModal.itemName}
+              </h3>
               <button className="btn-secondary btn-sm" onClick={() => setSubItemModal(null)}><X size={14} /></button>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-              <input
-                className="form-input"
-                placeholder="Sub-item name..."
-                value={newSubItemName}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+              <input className="form-input" placeholder="Sub-item name..." value={newSubItemName}
                 onChange={e => setNewSubItemName(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleAddSubItem()}
-                style={{ flex: 1 }}
-              />
-              <button className="btn-primary btn-sm" onClick={handleAddSubItem} disabled={savingSubItem} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                style={{ flex: 1 }} />
+              <button className="btn-primary" onClick={handleAddSubItem} disabled={savingSubItem} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Plus size={14} /> Add
               </button>
             </div>
 
             {subItems.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 20 }}>No sub-items yet.</p>
+              <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>
+                <Layers size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
+                <p>No sub-items yet. Add one above.</p>
+              </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {subItems.map(s => (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6 }}>
-                    <span style={{ fontWeight: 500, opacity: s.isActive ? 1 : 0.5 }}>{s.name}</span>
-                    <button
-                      onClick={() => handleToggleSubItem(s)}
-                      className={`badge badge-${s.isActive ? 'success' : 'danger'}`}
-                      style={{ cursor: 'pointer', border: 'none', padding: '4px 10px', borderRadius: 6, fontWeight: 600, fontSize: 11 }}
-                    >
-                      {s.isActive ? 'Active' : 'Deactive'}
-                    </button>
-                  </div>
-                ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {subItems.map((s, idx) => {
+                  const colorScheme = subItemColors[idx % subItemColors.length];
+                  return (
+                    <div key={s.id} style={{
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '12px 16px', borderRadius: 10,
+                      background: s.isActive ? colorScheme.bg : 'rgba(0,0,0,0.05)',
+                      border: `1px solid ${s.isActive ? colorScheme.border : 'var(--border)'}`,
+                      opacity: s.isActive ? 1 : 0.5,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.isActive ? colorScheme.color : 'var(--text-muted)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</span>
+                      </div>
+                      <button
+                        onClick={() => handleToggleSubItem(s)}
+                        style={{
+                          cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                          background: s.isActive ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                          color: s.isActive ? '#22c55e' : '#ef4444',
+                        }}
+                      >
+                        {s.isActive ? 'Active' : 'Deactive'}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

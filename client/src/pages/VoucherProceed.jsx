@@ -1,25 +1,53 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { vouchersAPI } from '../services/api';
-import { Truck, ArrowLeft } from 'lucide-react';
+import { Truck, ArrowLeft, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function VoucherProceed() {
-  const [groups, setGroups] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
-  useEffect(() => { loadGrouped(); }, [date]);
+  useEffect(() => { loadData(); }, []);
 
-  async function loadGrouped() {
+  async function loadData() {
     setLoading(true);
     try {
-      const res = await vouchersAPI.groupedByVehicle({ date });
-      setGroups(res.data.data || []);
-    } catch (err) {
-      toast.error('Failed to load grouped vouchers');
-    } finally { setLoading(false); }
+      // Get today's CLOSED vouchers that haven't been day-closed yet
+      const today = new Date().toISOString().split('T')[0];
+      const res = await vouchersAPI.list({ status: 'CLOSED', dayCloseStatus: 'pending', dateFrom: today, dateTo: today, limit: 100 });
+      setVouchers(res.data.data || []);
+    } catch { toast.error('Failed to load vouchers'); }
+    finally { setLoading(false); }
   }
+
+  // Group by vehicle
+  const groups = useMemo(() => {
+    const g = {};
+    vouchers.forEach(v => {
+      if (!g[v.vehicleNumber]) {
+        g[v.vehicleNumber] = {
+          vehicleNumber: v.vehicleNumber, driverName: v.driverName, vouchers: [],
+          totalRent: 0, totalLabor: 0, totalCommission: 0, totalTt: 0, totalBiltyCharges: 0,
+          totalAdvance: 0, grandTotal: 0, biltyCount: 0,
+          totalDeliveryCharges: 0, totalVehicleRent: 0,
+        };
+      }
+      const grp = g[v.vehicleNumber];
+      grp.vouchers.push(v);
+      grp.totalRent += v.totalRent || 0;
+      grp.totalLabor += v.totalLabor || 0;
+      grp.totalCommission += v.totalCommission || 0;
+      grp.totalTt += v.totalTt || 0;
+      grp.totalBiltyCharges += v.totalBiltyCharges || 0;
+      grp.totalAdvance += v.totalAdvance || 0;
+      grp.grandTotal += v.grandTotal || 0;
+      grp.biltyCount += (v.bilties || []).length;
+      grp.totalDeliveryCharges += v.deliveryCharges || 0;
+      grp.totalVehicleRent += v.vehicleRent || 0;
+    });
+    return Object.values(g);
+  }, [vouchers]);
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading...</div>;
 
@@ -28,131 +56,75 @@ export default function VoucherProceed() {
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 className="page-title">Proceed Vouchers</h1>
-          <p className="page-subtitle">Vouchers grouped by vehicle — Day closed</p>
+          <p className="page-subtitle">Today's closed vouchers grouped by vehicle — {vouchers.length} voucher(s)</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input className="form-input" type="date" value={date} onChange={e => setDate(e.target.value)} style={{ width: 180 }} />
-          <Link to="/vouchers" className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <ArrowLeft size={16} /> Back
-          </Link>
-        </div>
+        <Link to="/vouchers" className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <ArrowLeft size={16} /> Back
+        </Link>
       </div>
 
       {groups.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-          <Truck size={48} style={{ marginBottom: 12, opacity: 0.3 }} />
-          <p>No day-closed vouchers found for this date.</p>
-          <p style={{ fontSize: 13 }}>Close the day from Vouchers page first.</p>
+        <div className="card" style={{ textAlign: 'center', padding: 50, color: 'var(--text-muted)' }}>
+          <Truck size={48} style={{ opacity: 0.2, marginBottom: 12 }} />
+          <p style={{ fontSize: 16 }}>No closed vouchers to proceed.</p>
+          <p style={{ fontSize: 13 }}>Close vouchers first, then come here to review before closing the day.</p>
         </div>
       ) : (
-        groups.map((g, gi) => (
-          <div key={gi} className="card" style={{ marginBottom: 24, borderTop: '4px solid var(--primary)' }}>
-            {/* Vehicle Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid var(--border)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 48, height: 48, borderRadius: 10, background: 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Truck size={24} color="var(--primary)" />
-                </div>
-                <div>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>{g.vehicleNumber}</div>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{g.driverName || 'No driver'} — {g.vouchers.length} voucher(s) — {g.biltyCount} bilties</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {groups.map((g, gi) => (
+            <div key={gi} style={{ borderRadius: 14, border: '1px solid var(--border)', background: 'var(--bg-card)', overflow: 'hidden', borderTop: '4px solid var(--primary)' }}>
+              {/* Vehicle Header */}
+              <div style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Truck size={22} color="var(--primary)" />
+                  <div>
+                    <span style={{ fontSize: 17, fontWeight: 700 }}>{g.vehicleNumber}</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>{g.driverName || ''} — {g.vouchers.length} voucher(s)</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Summary Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10, marginBottom: 16 }}>
-              {[
-                { label: 'Rent', value: g.totalRent },
-                { label: 'Labor', value: g.totalLabor },
-                { label: 'Commission', value: g.totalCommission },
-                { label: 'TT', value: g.totalTt },
-                { label: 'Bilty Chg.', value: g.totalBiltyCharges },
-                { label: 'Advance', value: g.totalAdvance, color: 'var(--success)' },
-              ].map((s, i) => (
-                <div key={i} style={{ padding: '10px 8px', background: 'rgba(0,0,0,0.05)', borderRadius: 8, textAlign: 'center' }}>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>{s.label}</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: s.color || 'var(--text-primary)' }}>₨ {(s.value || 0).toLocaleString()}</div>
-                </div>
-              ))}
-            </div>
+              {/* Summary */}
+              <div style={{ padding: '10px 18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8 }}>
+                {[
+                  { label: 'Rent', value: g.totalRent },
+                  { label: 'Labor', value: g.totalLabor },
+                  { label: 'Comm.', value: g.totalCommission },
+                  { label: 'TT', value: g.totalTt },
+                  { label: 'B.Chg', value: g.totalBiltyCharges },
+                  { label: 'Advance', value: g.totalAdvance, color: '#22c55e' },
+                ].map((s, i) => (
+                  <div key={i} style={{ padding: '6px', background: 'rgba(0,0,0,0.06)', borderRadius: 6, textAlign: 'center' }}>
+                    <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{s.label}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: s.color || 'var(--text-primary)' }}>₨ {(s.value || 0).toLocaleString()}</div>
+                  </div>
+                ))}
+              </div>
 
-            {/* Vehicle Calculation */}
-            <div style={{ padding: 16, background: 'rgba(99,102,241,0.04)', borderRadius: 10, marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Total Rent</div>
-                    <div style={{ fontSize: 16, fontWeight: 700 }}>₨ {(g.totalRent || 0).toLocaleString()}</div>
-                  </div>
-                  <div style={{ fontSize: 20, color: 'var(--text-muted)', alignSelf: 'center' }}>−</div>
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Delivery</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#ef4444' }}>₨ {(g.totalDeliveryCharges || 0).toLocaleString()}</div>
-                  </div>
-                  <div style={{ fontSize: 20, color: 'var(--text-muted)', alignSelf: 'center' }}>−</div>
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Vehicle Rent</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#ef4444' }}>₨ {(g.totalVehicleRent || 0).toLocaleString()}</div>
-                  </div>
-                  <div style={{ fontSize: 20, color: 'var(--text-muted)', alignSelf: 'center' }}>=</div>
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Remaining</div>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>
-                      ₨ {((g.totalRent || 0) - (g.totalDeliveryCharges || 0) - (g.totalVehicleRent || 0)).toLocaleString()}
+              {/* Vouchers */}
+              <div style={{ padding: '0 18px 14px' }}>
+                {g.vouchers.map(v => (
+                  <div key={v.id} style={{ padding: '8px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ fontWeight: 600 }}>#{v.id}</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{v.city?.name}</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(v.bilties || []).length} bilties</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--primary)' }}>₨ {(v.grandTotal || 0).toLocaleString()}</span>
+                      <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm"><Eye size={13} /></Link>
                     </div>
                   </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Grand Total</div>
-                  <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--primary)' }}>₨ {(g.grandTotal || 0).toLocaleString()}</div>
+                ))}
+                {/* Totals bar */}
+                <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 700 }}>Total: {g.biltyCount} bilties</span>
+                  <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--primary)' }}>₨ {g.grandTotal.toLocaleString()}</span>
                 </div>
               </div>
             </div>
-
-            {/* Voucher list within this vehicle */}
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Voucher</th><th>City</th><th>Bilties</th><th>Rent</th><th>Labor</th><th>Commission</th><th>TT</th><th>Advance</th><th>Net</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.vouchers.map(v => (
-                    <tr key={v.id}>
-                      <td style={{ fontWeight: 500 }}>#{v.id}</td>
-                      <td>{v.city?.name}</td>
-                      <td>{(v.bilties || []).length}</td>
-                      <td>₨ {(v.totalRent || 0).toLocaleString()}</td>
-                      <td>₨ {(v.totalLabor || 0).toLocaleString()}</td>
-                      <td>₨ {(v.totalCommission || 0).toLocaleString()}</td>
-                      <td>₨ {(v.totalTt || 0).toLocaleString()}</td>
-                      <td style={{ color: 'var(--success)' }}>₨ {(v.totalAdvance || 0).toLocaleString()}</td>
-                      <td style={{ fontWeight: 700 }}>₨ {(v.grandTotal || 0).toLocaleString()}</td>
-                      <td>
-                        <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm">View</Link>
-                      </td>
-                    </tr>
-                  ))}
-                  {/* Totals Row */}
-                  <tr style={{ fontWeight: 700, borderTop: '2px solid var(--border)', background: 'rgba(99,102,241,0.03)' }}>
-                    <td colSpan="2">TOTAL</td>
-                    <td>{g.biltyCount}</td>
-                    <td>₨ {(g.totalRent || 0).toLocaleString()}</td>
-                    <td>₨ {(g.totalLabor || 0).toLocaleString()}</td>
-                    <td>₨ {(g.totalCommission || 0).toLocaleString()}</td>
-                    <td>₨ {(g.totalTt || 0).toLocaleString()}</td>
-                    <td style={{ color: 'var(--success)' }}>₨ {(g.totalAdvance || 0).toLocaleString()}</td>
-                    <td style={{ color: 'var(--primary)' }}>₨ {(g.grandTotal || 0).toLocaleString()}</td>
-                    <td></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))
+          ))}
+        </div>
       )}
     </div>
   );

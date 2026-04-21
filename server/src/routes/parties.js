@@ -42,7 +42,7 @@ router.get('/', async (req, res) => {
 // POST /api/parties — Create party (allow non-admin for on-the-fly creation)
 router.post('/', async (req, res) => {
   try {
-    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, partyType, ttEnabled } = req.body;
+    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, tt, partyType, ttEnabled } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Party name required.' });
     name = name.trim();
     if (!cityId) return res.status(400).json({ error: 'City is required for a party.' });
@@ -64,7 +64,8 @@ router.post('/', async (req, res) => {
         rent: rent ? parseInt(rent) : 0,
         labor: labor ? parseInt(labor) : 0,
         biltyCharges: biltyCharges ? parseInt(biltyCharges) : 0,
-        partyType: partyType || 'SENDER',
+        tt: tt ? parseInt(tt) : 0,
+        partyType: partyType || 'RECEIVER',
         ttEnabled: ttEnabled === true,
       },
       include: { city: true, item: true, subItem: true }
@@ -79,7 +80,7 @@ router.post('/', async (req, res) => {
 // PUT /api/parties/:id (admin)
 router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
-    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, partyType, ttEnabled } = req.body;
+    let { name, cityId, itemId, subItemId, rent, labor, biltyCharges, tt, partyType, ttEnabled } = req.body;
 
     const updateData = {};
     if (name !== undefined) {
@@ -92,6 +93,7 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     if (rent !== undefined) updateData.rent = parseInt(rent) || 0;
     if (labor !== undefined) updateData.labor = parseInt(labor) || 0;
     if (biltyCharges !== undefined) updateData.biltyCharges = parseInt(biltyCharges) || 0;
+    if (tt !== undefined) updateData.tt = parseInt(tt) || 0;
     if (partyType !== undefined) updateData.partyType = partyType;
     if (ttEnabled !== undefined) updateData.ttEnabled = ttEnabled === true;
 
@@ -109,6 +111,20 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     res.json(party);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update party.' });
+  }
+});
+
+// GET /api/parties/history — Party change history
+router.get('/history', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const logs = await prisma.auditLog.findMany({
+      where: { entity: 'PARTY' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json({ data: logs });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch party history.' });
   }
 });
 
