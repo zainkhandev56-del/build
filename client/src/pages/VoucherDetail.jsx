@@ -226,70 +226,79 @@ export default function VoucherDetail({ isAdmin }) {
         )}
       </div>
 
-      {/* ─── Bilties — Grouped by Sub-City (point 1, 3) ─── */}
+      {/* ─── Bilties Table ─── */}
       <h3 style={{ fontSize: 15, marginBottom: 12 }}>Bilties ({bilties.length})</h3>
 
       {bilties.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No bilties.</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {groupedBilties.map(([subCity, biltiesInGroup]) => (
-            <div key={subCity}>
-              {/* Sub-city header (point 3) */}
-              {groupedBilties.length > 1 && (
-                <div style={{ padding: '6px 14px', marginBottom: 6, borderRadius: 6, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                  {subCity === '—' ? 'No Sub-City' : subCity}
-                  <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-muted)' }}>({biltiesInGroup.length})</span>
-                </div>
-              )}
-
-              {biltiesInGroup.map((b, i) => {
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Sr</th><th>Bilty #</th><th>Type</th><th>Party</th><th>Item</th>
+                <th>Sub-City</th><th>Qty</th><th>Rent</th><th>Labor</th>
+                <th>B.Chg</th><th>TT</th><th>Comm.</th><th>Adv.</th>
+                <th style={{ color: '#22c55e' }}>Net</th>
+                {isOpen && <th></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {bilties.map((b, i) => {
                 const biltyNet = (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0);
                 const nature = b.senderName ? 'S' : 'R';
                 return (
-                  <div key={b.id} style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)',
-                    background: 'var(--bg-card)', opacity: b.isFree ? 0.5 : 1, marginBottom: 4,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <span style={{ fontWeight: 700, fontSize: 14, minWidth: 40 }}>{b.biltyNumber}</span>
-                      {/* Nature badge (point 1) */}
-                      <span style={{ padding: '1px 6px', borderRadius: 3, fontSize: 10, fontWeight: 700,
+                  <tr key={b.id} style={{ opacity: b.isFree ? 0.5 : 1 }}>
+                    <td>{i + 1}</td>
+                    <td style={{ fontWeight: 600 }}>{b.biltyNumber}</td>
+                    <td>
+                      <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 700,
                         background: nature === 'S' ? 'rgba(99,102,241,0.1)' : 'rgba(245,158,11,0.1)',
                         color: nature === 'S' ? '#6366f1' : '#f59e0b',
                       }}>{nature === 'S' ? 'Sender' : 'Receiver'}</span>
-                      <span style={{ fontSize: 13, fontWeight: 500 }}>{b.party?.name}</span>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.item?.name}</span>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>x{b.quantity}</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-                        {b.biltyCharges > 0 && <span>B:{b.biltyCharges}</span>}
-                        {b.tt > 0 && <span>TT:{b.tt}</span>}
-                        {b.advance > 0 && <span style={{ color: '#22c55e' }}>+{b.advance}</span>}
-                      </div>
-                      <span style={{ fontSize: 16, fontWeight: 800, color: '#22c55e', minWidth: 80, textAlign: 'right' }}>
-                        ₨{biltyNet.toLocaleString()}
-                      </span>
-                      {isOpen && (
-                        <div style={{ display: 'flex', gap: 2 }}>
-                          <button onClick={() => navigate(`/voucher/new?voucherId=${voucher.id}`)} className="btn-secondary btn-sm" style={{ padding: '3px 6px' }} title="Edit bilties">
+                    </td>
+                    <td style={{ fontWeight: 500 }}>{b.party?.name}</td>
+                    <td>{b.item?.name}</td>
+                    <td>{b.subCity || '—'}</td>
+                    <td>{b.quantity}</td>
+                    <td>₨ {(b.rent || 0).toLocaleString()}</td>
+                    <td>₨ {(b.labor || 0).toLocaleString()}</td>
+                    <td>₨ {(b.biltyCharges || 0).toLocaleString()}</td>
+                    <td>₨ {(b.tt || 0).toLocaleString()}</td>
+                    <td>₨ {(b.commission || 0).toLocaleString()}</td>
+                    <td style={{ color: 'var(--success)' }}>₨ {(b.advance || 0).toLocaleString()}</td>
+                    <td style={{ fontWeight: 700, fontSize: 14, color: '#22c55e' }}>₨ {biltyNet.toLocaleString()}</td>
+                    {isOpen && (
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button onClick={() => navigate(`/voucher/new?voucherId=${voucher.id}`)} className="btn-secondary btn-sm" style={{ padding: '3px 6px' }}>
                             <Edit size={12} />
                           </button>
                           {isAdmin && (
-                            <button onClick={() => setDetachTarget(b.id)} className="btn-secondary btn-sm" style={{ padding: '3px 6px' }} title="Detach">
+                            <button onClick={() => setDetachTarget(b.id)} className="btn-secondary btn-sm" style={{ padding: '3px 6px' }}>
                               <XCircle size={12} color="#ef4444" />
                             </button>
                           )}
                         </div>
-                      )}
-                    </div>
-                  </div>
+                      </td>
+                    )}
+                  </tr>
                 );
               })}
-            </div>
-          ))}
+              {/* Totals Row */}
+              <tr style={{ fontWeight: 700, background: 'rgba(99,102,241,0.04)', borderTop: '2px solid var(--border)' }}>
+                <td colSpan="7">TOTAL ({bilties.length} bilties)</td>
+                <td>₨ {(voucher.totalRent || 0).toLocaleString()}</td>
+                <td>₨ {(voucher.totalLabor || 0).toLocaleString()}</td>
+                <td>₨ {(voucher.totalBiltyCharges || 0).toLocaleString()}</td>
+                <td>₨ {(voucher.totalTt || 0).toLocaleString()}</td>
+                <td>₨ {(voucher.totalCommission || 0).toLocaleString()}</td>
+                <td style={{ color: 'var(--success)' }}>₨ {(voucher.totalAdvance || 0).toLocaleString()}</td>
+                <td style={{ color: '#22c55e', fontSize: 14 }}>₨ {((voucher.totalRent || 0) + (voucher.totalLabor || 0) + (voucher.totalBiltyCharges || 0) + (voucher.totalTt || 0) + (voucher.totalAdvance || 0)).toLocaleString()}</td>
+                {isOpen && <td></td>}
+              </tr>
+            </tbody>
+          </table>
         </div>
       )}
 

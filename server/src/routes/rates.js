@@ -4,25 +4,37 @@ const { authMiddleware, adminOnly } = require('../middleware/auth');
 const { logAudit } = require('./audit');
 
 // ─── Rate Lookup Helper ───
-async function lookupRate(cityId, itemId, partyId) {
+// subItemId: if provided, look for party with matching subItem rate
+async function lookupRate(cityId, itemId, partyId, subItemId) {
   if (partyId) {
-    const party = await prisma.party.findUnique({ where: { id: partyId } });
-    if (party && (party.rent > 0 || party.labor > 0)) {
-      return { rentRate: party.rent, laborRate: party.labor, source: 'party' };
+    // If subItemId given, find party entry with that specific sub-item
+    if (subItemId) {
+      const subParty = await prisma.party.findFirst({
+        where: { id: partyId, itemId, subItemId: parseInt(subItemId) },
+      });
+      if (subParty && (subParty.rent > 0 || subParty.labor > 0)) {
+        return { rentRate: subParty.rent, laborRate: subParty.labor, biltyCharges: subParty.biltyCharges || 0, tt: subParty.tt || 0, source: 'party-subitem' };
+      }
     }
+    // Check party rate for this item (without sub-item)
+    const party = await prisma.party.findUnique({ where: { id: partyId } });
+    if (party && party.itemId === itemId && (party.rent > 0 || party.labor > 0)) {
+      return { rentRate: party.rent, laborRate: party.labor, biltyCharges: party.biltyCharges || 0, tt: party.tt || 0, source: 'party' };
+    }
+    // Party exists but item doesn't match — fall through to general
   }
   const generalRate = await prisma.generalRate.findFirst({ where: { cityId, itemId } });
-  if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, source: 'general' };
+  if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, biltyCharges: 0, tt: 0, source: 'general' };
   return null;
 }
 
 // GET /api/rates/lookup
 router.get('/lookup', async (req, res) => {
   try {
-    const { cityId, itemId, partyId } = req.query;
+    const { cityId, itemId, partyId, subItemId } = req.query;
     if (!cityId || !itemId) return res.status(400).json({ error: 'cityId and itemId required.' });
-    const rate = await lookupRate(parseInt(cityId), parseInt(itemId), partyId ? parseInt(partyId) : null);
-    if (!rate) return res.json({ rentRate: 0, laborRate: 0, source: 'none' });
+    const rate = await lookupRate(parseInt(cityId), parseInt(itemId), partyId ? parseInt(partyId) : null, subItemId || null);
+    if (!rate) return res.json({ rentRate: 0, laborRate: 0, biltyCharges: 0, tt: 0, source: 'none' });
     res.json(rate);
   } catch (err) {
     res.status(500).json({ error: 'Rate lookup failed.' });

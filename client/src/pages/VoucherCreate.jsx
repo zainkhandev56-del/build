@@ -20,7 +20,7 @@ export default function VoucherCreate() {
   const [items, setItems] = useState([]);
   const [parties, setParties] = useState([]);
   const [biltyForm, setBiltyForm] = useState({
-    biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '',
+    biltyNumber: '', partyName: '', senderName: '', itemName: '', subItemId: '', subCity: '',
     quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '',
     isPaid: false,
   });
@@ -93,7 +93,7 @@ export default function VoucherCreate() {
     finally { setSaving(false); }
   }
 
-  // Rate lookup — fix: only use party rate if item matches
+  // Rate lookup — supports sub-items, auto-fills biltyCharges/TT
   useEffect(() => {
     if (step !== 2 || !session?.cityId) return;
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
@@ -102,19 +102,22 @@ export default function VoucherCreate() {
 
     // Find party for rate lookup
     let lookupPartyId = null;
-    // Check sender first (sender parties only)
     const senderName = biltyForm.senderName?.trim();
     if (senderName) {
       const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER');
       if (sp && sp.itemId === matchItem.id && sp.rent > 0) lookupPartyId = sp.id;
     }
-    // Then check receiver party — only if party's item matches OR party has no specific item
     if (!lookupPartyId) {
       const rp = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
       if (rp && (rp.itemId === matchItem.id || !rp.itemId) && rp.rent > 0) lookupPartyId = rp.id;
     }
 
-    ratesAPI.lookup(session.cityId, matchItem.id, lookupPartyId)
+    // Include subItemId in lookup for sub-item specific rates
+    const lookupParams = { cityId: session.cityId, itemId: matchItem.id };
+    if (lookupPartyId) lookupParams.partyId = lookupPartyId;
+    if (biltyForm.subItemId) lookupParams.subItemId = biltyForm.subItemId;
+
+    ratesAPI.lookup(lookupParams.cityId, lookupParams.itemId, lookupParams.partyId, lookupParams.subItemId)
       .then(res => {
         const qty = parseInt(biltyForm.quantity) || 0;
         const rentRate = parseInt(res.data.rentRate || 0);
@@ -127,22 +130,14 @@ export default function VoucherCreate() {
           calcRent = qty * rentRate;
           calcLabor = qty * laborRate;
         }
-        setBiltyForm(prev => ({ ...prev, rent: calcRent, labor: calcLabor }));
+        // Rent/labor from rate, biltyCharges/TT from item-level (not sub-item)
+        const updates = { rent: calcRent, labor: calcLabor };
+        // Only auto-fill biltyCharges/TT if they come from the rate and are > 0
+        if (res.data.biltyCharges > 0) updates.biltyCharges = res.data.biltyCharges;
+        if (res.data.tt > 0) updates.tt = res.data.tt;
+        setBiltyForm(prev => ({ ...prev, ...updates }));
       }).catch(() => {});
-  }, [biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, biltyForm.quantity, session?.cityId, items, parties, step]);
-
-  // Auto-fill bilty charges + TT from party when party selected
-  useEffect(() => {
-    if (step !== 2 || !session?.cityId || !biltyForm.partyName.trim()) return;
-    const matchParty = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
-    if (matchParty) {
-      setBiltyForm(prev => ({
-        ...prev,
-        biltyCharges: matchParty.biltyCharges > 0 ? matchParty.biltyCharges : prev.biltyCharges,
-        tt: matchParty.ttEnabled && matchParty.tt > 0 ? matchParty.tt : prev.tt,
-      }));
-    }
-  }, [biltyForm.partyName]);
+  }, [biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, biltyForm.subItemId, biltyForm.quantity, session?.cityId, items, parties, step]);
 
   const biltyNetAmount = useMemo(() => {
     return (parseInt(biltyForm.rent) || 0) + (parseInt(biltyForm.labor) || 0) +
@@ -160,11 +155,7 @@ export default function VoucherCreate() {
 
     setSaving(true);
     try {
-      const typedPartyName = biltyForm.partyName.trim();
-      let partyRes = await partiesAPI.create({ name: typedPartyName, cityId: session.cityId });
-      const finalPartyId = partyRes.data.id;
-      if (!parties.find(p => p.id === finalPartyId)) setParties(prev => [...prev, partyRes.data]);
-
+      // Resolve item first (need itemId for party creation)
       const typedItemName = biltyForm.itemName.trim();
       let matchItem = items.find(i => i.name.toLowerCase() === typedItemName.toLowerCase());
       if (!matchItem) {
@@ -172,6 +163,12 @@ export default function VoucherCreate() {
         matchItem = newItemRes.data;
         setItems(prev => [...prev, matchItem]);
       }
+
+      // Create party with proper itemId so it shows correct type in party list
+      const typedPartyName = biltyForm.partyName.trim();
+      let partyRes = await partiesAPI.create({ name: typedPartyName, cityId: session.cityId, itemId: matchItem.id });
+      const finalPartyId = partyRes.data.id;
+      if (!parties.find(p => p.id === finalPartyId)) setParties(prev => [...prev, partyRes.data]);
 
       const biltyData = {
         biltyNumber: biltyForm.biltyNumber,
@@ -208,7 +205,7 @@ export default function VoucherCreate() {
   }
 
   function resetBiltyForm() {
-    setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '', isPaid: false });
+    setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subItemId: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '', isPaid: false });
     setSelectedSubItems([]);
   }
 
@@ -364,11 +361,21 @@ export default function VoucherCreate() {
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Item</label>
-                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value}))} placeholder="Select item..." required />
+                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value, subItemId: ''}))} placeholder="Select item..." required />
                   <datalist id="item-opts">
                     {items.map(i => <option key={i.id} value={i.name} />)}
                   </datalist>
                 </div>
+                {/* Sub-item dropdown — only when item has sub-items */}
+                {availableSubItems.length > 0 && (
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">Sub Item</label>
+                    <select className="form-select" value={biltyForm.subItemId} onChange={e => setBiltyForm(f => ({...f, subItemId: e.target.value}))}>
+                      <option value="">Select...</option>
+                      {availableSubItems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-row">

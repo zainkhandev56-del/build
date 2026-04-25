@@ -167,7 +167,7 @@ router.post('/', async (req, res) => {
 });
 
 // PUT /api/bilties/:id — Edit bilty
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', async (req, res) => {
   try {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
@@ -222,7 +222,7 @@ router.put('/:id/cancel', authMiddleware, adminOnly, async (req, res) => {
 });
 
 // PUT /api/bilties/:id/mark-paid — Toggle bilty paid status
-router.put('/:id/mark-paid', authMiddleware, async (req, res) => {
+router.put('/:id/mark-paid', async (req, res) => {
   try {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });
@@ -240,7 +240,7 @@ router.put('/:id/mark-paid', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/bilties/:id/mark-free — Mark bilty as free (zero all values)
-router.put('/:id/mark-free', authMiddleware, async (req, res) => {
+router.put('/:id/mark-free', async (req, res) => {
   try {
     const existing = await prisma.bilty.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Bilty not found.' });

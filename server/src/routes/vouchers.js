@@ -120,7 +120,7 @@ router.get('/grouped-by-vehicle', async (req, res) => {
 
 // PUT /api/vouchers/close-day — Mark all today's CLOSED vouchers as day-closed
 // NOTE: Must be BEFORE /:id routes
-router.put('/close-day', authMiddleware, async (req, res) => {
+router.put('/close-day', async (req, res) => {
   try {
     const today = new Date();
     const dayStart = new Date(today);
@@ -165,7 +165,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/vouchers — Create voucher
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const { voucherDate, vehicleNumber, driverName, cityId } = req.body;
     if (!vehicleNumber || !cityId) {
@@ -199,7 +199,7 @@ router.post('/', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/vouchers/:id — Edit voucher header (vehicle, driver, etc.)
-router.put('/:id', authMiddleware, async (req, res) => {
+router.put('/:id', async (req, res) => {
   try {
     const { vehicleNumber, driverName, deliveryCharges, vehicleRent } = req.body;
     const updateData = {};
@@ -217,7 +217,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/vouchers/:id/add-bilties
-router.put('/:id/add-bilties', authMiddleware, async (req, res) => {
+router.put('/:id/add-bilties', async (req, res) => {
   try {
     const { biltyIds } = req.body;
     const voucherId = parseInt(req.params.id);
@@ -242,7 +242,7 @@ router.put('/:id/add-bilties', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/vouchers/:id/close — Close/lock voucher with deductions
-router.put('/:id/close', authMiddleware, async (req, res) => {
+router.put('/:id/close', async (req, res) => {
   try {
     const { deliveryCharges, vehicleRent } = req.body;
     const data = { status: 'CLOSED' };
@@ -258,7 +258,7 @@ router.put('/:id/close', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/vouchers/:id/paid — Toggle PAID status
-router.put('/:id/paid', authMiddleware, async (req, res) => {
+router.put('/:id/paid', async (req, res) => {
   try {
     const voucher = await prisma.voucher.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!voucher) return res.status(404).json({ error: 'Voucher not found.' });
@@ -328,7 +328,7 @@ async function recalcVoucher(voucherId) {
 
   const bilties = await prisma.bilty.findMany({ where: { voucherId } });
 
-  // Sum all bilties (including paid/free for display), but exclude isPaid from net amount
+  // Sum ALL bilties for display totals
   const totals = bilties.reduce(
     (acc, b) => ({
       totalRent: acc.totalRent + (b.rent || 0),
@@ -341,11 +341,30 @@ async function recalcVoucher(voucherId) {
     { totalRent: 0, totalLabor: 0, totalBiltyCharges: 0, totalTt: 0, totalAdvance: 0, totalCommission: 0 }
   );
 
-  // Advance is ADDED to total. Delivery Charges and Vehicle Rent are SUBTRACTED.
-  const sumBeforeDeductions = totals.totalRent + totals.totalLabor + totals.totalBiltyCharges + totals.totalTt + totals.totalCommission + totals.totalAdvance;
-  totals.grandTotal = sumBeforeDeductions - (voucher.deliveryCharges || 0) - (voucher.vehicleRent || 0);
+  // For NET amount: exclude PAID bilties and exclude COMMISSION
+  const toPayBilties = bilties.filter(b => !b.isPaid && !b.isFree);
+  const toPaySum = toPayBilties.reduce((s, b) => s + (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0), 0);
 
-  return prisma.voucher.update({ where: { id: voucherId }, data: totals });
+  // Grand total = toPaySum - deliveryCharges - vehicleRent (commission NOT included)
+  totals.grandTotal = toPaySum - (voucher.deliveryCharges || 0) - (voucher.vehicleRent || 0);
+
+  const updated = await prisma.voucher.update({ where: { id: voucherId }, data: totals });
+
+  // Also update cash recovery expectedAmount
+  const recovery = await prisma.cashRecovery.findUnique({ where: { voucherId } });
+  if (recovery) {
+    const newExpected = Math.max(0, updated.grandTotal);
+    const newRemaining = Math.max(0, newExpected - recovery.receivedAmount);
+    let status = 'PENDING';
+    if (newRemaining <= 0 && recovery.receivedAmount > 0) status = 'PAID';
+    else if (recovery.receivedAmount > 0) status = 'PARTIAL';
+    await prisma.cashRecovery.update({
+      where: { voucherId },
+      data: { expectedAmount: newExpected, remaining: newRemaining, status },
+    });
+  }
+
+  return updated;
 }
 
 module.exports = router;

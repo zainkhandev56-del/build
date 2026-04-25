@@ -141,13 +141,13 @@ export default function VoucherList({ isAdmin }) {
         </div>
 
         {/* Full width search + city filter */}
-        <div style={{ display: 'flex', gap: 12, marginBottom: 20, alignItems: 'center' }}>
-          <div style={{ flex: 1, position: 'relative' }}>
-            <Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--text-muted)' }} />
+        <div style={{ display: 'flex', gap: 12, marginBottom: 20, alignItems: 'stretch' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+            <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
             <input className="form-input" name="biltySearch" value={filters.biltySearch} onChange={handleFilter}
-              placeholder="Search by bilty number..." style={{ paddingLeft: 36, width: '100%', fontSize: 14 }} />
+              placeholder="Search by bilty number..." style={{ paddingLeft: 36, width: '100%', fontSize: 14, height: '100%' }} />
           </div>
-          <select className="form-select" name="cityId" value={filters.cityId} onChange={handleFilter} style={{ minWidth: 160 }}>
+          <select className="form-select" name="cityId" value={filters.cityId} onChange={handleFilter} style={{ width: 200, flexShrink: 0 }}>
             <option value="">All Cities</option>
             {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -187,22 +187,40 @@ export default function VoucherList({ isAdmin }) {
                     </div>
                   </div>
                 </div>
-                {/* Vouchers list */}
-                {g.vouchers.map(v => (
-                  <div key={v.id} style={{ padding: '10px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <span style={{ fontWeight: 600, fontSize: 14 }}>#{v.id}</span>
-                      <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{v.city?.name}</span>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(v.bilties || []).length} bilties</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <span style={{ fontSize: 14, fontWeight: 600 }}>₨ {(v.grandTotal || 0).toLocaleString()}</span>
-                      <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                        <Edit size={13} /> Edit
-                      </Link>
-                    </div>
+                {/* Vouchers table */}
+                <div style={{ padding: '0 8px 8px' }}>
+                  <div className="table-wrapper" style={{ margin: 0 }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ID</th><th>City</th><th>Bilties</th><th>Rent</th><th>Labor</th>
+                          <th>B.Chg</th><th>TT</th><th>Comm.</th><th>Adv.</th><th style={{ color: '#22c55e' }}>Total</th><th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.vouchers.map(v => (
+                          <tr key={v.id}>
+                            <td style={{ fontWeight: 600 }}>#{v.id}</td>
+                            <td>{v.city?.name}</td>
+                            <td>{(v.bilties || []).length}</td>
+                            <td>₨ {(v.totalRent || 0).toLocaleString()}</td>
+                            <td>₨ {(v.totalLabor || 0).toLocaleString()}</td>
+                            <td>₨ {(v.totalBiltyCharges || 0).toLocaleString()}</td>
+                            <td>₨ {(v.totalTt || 0).toLocaleString()}</td>
+                            <td>₨ {(v.totalCommission || 0).toLocaleString()}</td>
+                            <td style={{ color: '#22c55e' }}>₨ {(v.totalAdvance || 0).toLocaleString()}</td>
+                            <td style={{ fontWeight: 700, color: '#22c55e' }}>₨ {(v.grandTotal || 0).toLocaleString()}</td>
+                            <td>
+                              <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                                <Edit size={13} /> Edit
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
+                </div>
               </div>
             ))}
           </div>

@@ -52,8 +52,8 @@ export const subItemsAPI = {
 
 // ─── Rates ───
 export const ratesAPI = {
-  lookup: (cityId, itemId, partyId) =>
-    api.get('/rates/lookup', { params: { cityId, itemId, partyId } }),
+  lookup: (cityId, itemId, partyId, subItemId) =>
+    api.get('/rates/lookup', { params: { cityId, itemId, partyId, subItemId } }),
   listGeneral: (params) => api.get('/rates/general', { params }),
   listParty: (params) => api.get('/rates/party', { params }),
   createGeneral: (data) => api.post('/rates/general', data),
