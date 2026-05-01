@@ -96,7 +96,18 @@ router.get('/history', authMiddleware, adminOnly, async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    res.json({ data: logs });
+    // Enrich with item names
+    const allItems = await prisma.item.findMany();
+    const subItems = await prisma.subItem.findMany({ include: { item: true } });
+    const itemMap = {};
+    allItems.forEach(i => { itemMap[i.id] = { name: i.name, chargeBy: i.chargeBy }; });
+    const subItemMap = {};
+    subItems.forEach(s => { subItemMap[s.id] = { name: s.name, parentItem: s.item?.name || '' }; });
+    const enriched = logs.map(l => {
+      if (l.entity === 'SUB_ITEM') return { ...l, itemName: subItemMap[l.entityId]?.name || '', parentItem: subItemMap[l.entityId]?.parentItem || '' };
+      return { ...l, itemName: itemMap[l.entityId]?.name || '', chargeBy: itemMap[l.entityId]?.chargeBy || '' };
+    });
+    res.json({ data: enriched });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch item history.' });
   }

@@ -295,4 +295,223 @@ router.get('/recovery-status', authMiddleware, async (req, res) => {
   }
 });
 
+// GET /api/analytics/profit-breakdown — Profit broken down by component (rent, labor, bb, tt) with day-wise data
+router.get('/profit-breakdown', authMiddleware, async (req, res) => {
+  try {
+    const { dateFrom, dateTo, cityId, groupBy = 'day' } = req.query;
+    const where = { status: 'CLOSED' };
+    if (cityId) where.cityId = parseInt(cityId);
+    if (dateFrom || dateTo) {
+      where.voucherDate = {};
+      if (dateFrom) where.voucherDate.gte = new Date(dateFrom);
+      if (dateTo) { const d = new Date(dateTo); d.setHours(23,59,59,999); where.voucherDate.lte = d; }
+    }
+    const vouchers = await prisma.voucher.findMany({ where, include: { city: true }, orderBy: { voucherDate: 'asc' } });
+
+    // Totals
+    let totalRent = 0, totalLabor = 0, totalBB = 0, totalTT = 0, totalAdvance = 0, totalDelivery = 0, totalVehicleRent = 0, totalCommission = 0;
+    vouchers.forEach(v => {
+      totalRent += v.totalRent || 0;
+      totalLabor += v.totalLabor || 0;
+      totalBB += v.totalBiltyCharges || 0;
+      totalTT += v.totalTt || 0;
+      totalAdvance += v.totalAdvance || 0;
+      totalDelivery += v.deliveryCharges || 0;
+      totalVehicleRent += v.vehicleRent || 0;
+      totalCommission += v.totalCommission || 0;
+    });
+    const totalProfit = totalRent + totalLabor + totalBB + totalTT + totalAdvance - totalDelivery - totalVehicleRent - totalCommission;
+
+    // Group by date
+    const groups = {};
+    vouchers.forEach(v => {
+      const d = new Date(v.voucherDate);
+      let key;
+      if (groupBy === 'week') { const w = new Date(d); w.setDate(w.getDate() - w.getDay()); key = w.toISOString().split('T')[0]; }
+      else if (groupBy === 'month') { key = d.toISOString().slice(0, 7); }
+      else if (groupBy === 'year') { key = String(d.getFullYear()); }
+      else { key = d.toISOString().split('T')[0]; }
+      if (!groups[key]) groups[key] = { date: key, rent: 0, labor: 0, bb: 0, tt: 0, advance: 0, delivery: 0, vehicleRent: 0, commission: 0, profit: 0 };
+      const g = groups[key];
+      g.rent += v.totalRent || 0;
+      g.labor += v.totalLabor || 0;
+      g.bb += v.totalBiltyCharges || 0;
+      g.tt += v.totalTt || 0;
+      g.advance += v.totalAdvance || 0;
+      g.delivery += v.deliveryCharges || 0;
+      g.vehicleRent += v.vehicleRent || 0;
+      g.commission += v.totalCommission || 0;
+      g.profit = g.rent + g.labor + g.bb + g.tt + g.advance - g.delivery - g.vehicleRent - g.commission;
+    });
+
+    const trend = Object.values(groups);
+    // Add % change
+    for (let i = 1; i < trend.length; i++) {
+      const prev = trend[i - 1].profit;
+      trend[i].change = prev > 0 ? Math.round(((trend[i].profit - prev) / prev) * 100) : 0;
+    }
+
+    res.json({ totals: { totalRent, totalLabor, totalBB, totalTT, totalAdvance, totalDelivery, totalVehicleRent, totalCommission, totalProfit }, trend });
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Failed' }); }
+});
+
+// GET /api/analytics/bilty-analytics — Bilty consumption data
+router.get('/bilty-analytics', authMiddleware, async (req, res) => {
+  try {
+    const { dateFrom, dateTo, cityId, groupBy = 'day' } = req.query;
+    const where = { status: { not: 'CANCELLED' } };
+    if (cityId) where.cityId = parseInt(cityId);
+    if (dateFrom || dateTo) {
+      where.biltyDate = {};
+      if (dateFrom) where.biltyDate.gte = new Date(dateFrom);
+      if (dateTo) { const d = new Date(dateTo); d.setHours(23,59,59,999); where.biltyDate.lte = d; }
+    }
+    const bilties = await prisma.bilty.findMany({ where, include: { city: true, item: true }, orderBy: { biltyDate: 'asc' } });
+
+    const total = bilties.length;
+
+    // City-wise share
+    const cityShare = {};
+    bilties.forEach(b => {
+      const cn = b.city?.name || 'Unknown';
+      if (!cityShare[cn]) cityShare[cn] = { city: cn, count: 0, rent: 0, labor: 0 };
+      cityShare[cn].count++;
+      cityShare[cn].rent += b.rent || 0;
+      cityShare[cn].labor += b.labor || 0;
+    });
+    const cityData = Object.values(cityShare).sort((a, b) => b.count - a.count);
+
+    // Trend grouped by date
+    const groups = {};
+    bilties.forEach(b => {
+      const d = new Date(b.biltyDate);
+      let key;
+      if (groupBy === 'week') { const w = new Date(d); w.setDate(w.getDate() - w.getDay()); key = w.toISOString().split('T')[0]; }
+      else if (groupBy === 'month') { key = d.toISOString().slice(0, 7); }
+      else if (groupBy === 'year') { key = String(d.getFullYear()); }
+      else { key = d.toISOString().split('T')[0]; }
+      if (!groups[key]) groups[key] = { date: key, count: 0, rent: 0, labor: 0 };
+      groups[key].count++;
+      groups[key].rent += b.rent || 0;
+      groups[key].labor += b.labor || 0;
+    });
+    const trend = Object.values(groups);
+    for (let i = 1; i < trend.length; i++) {
+      const prev = trend[i - 1].count;
+      trend[i].change = prev > 0 ? Math.round(((trend[i].count - prev) / prev) * 100) : 0;
+    }
+
+    res.json({ total, cityData, trend });
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Failed' }); }
+});
+
+// GET /api/analytics/city-drill — City → Item → Party drill-down
+router.get('/city-drill', authMiddleware, async (req, res) => {
+  try {
+    const { dateFrom, dateTo, cityId, itemId } = req.query;
+    const where = { status: { not: 'CANCELLED' } };
+    if (cityId) where.cityId = parseInt(cityId);
+    if (itemId) where.itemId = parseInt(itemId);
+    if (dateFrom || dateTo) {
+      where.biltyDate = {};
+      if (dateFrom) where.biltyDate.gte = new Date(dateFrom);
+      if (dateTo) { const d = new Date(dateTo); d.setHours(23,59,59,999); where.biltyDate.lte = d; }
+    }
+    const bilties = await prisma.bilty.findMany({ where, include: { city: true, item: true, party: true } });
+
+    // If no cityId, return city-level summary
+    if (!cityId) {
+      const cities = {};
+      bilties.forEach(b => {
+        const cn = b.city?.name || 'Unknown';
+        const cid = b.cityId;
+        if (!cities[cid]) cities[cid] = { cityId: cid, city: cn, profit: 0, bilties: 0, rent: 0, labor: 0, bb: 0, tt: 0 };
+        cities[cid].profit += (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0);
+        cities[cid].bilties++;
+        cities[cid].rent += b.rent || 0;
+        cities[cid].labor += b.labor || 0;
+        cities[cid].bb += b.biltyCharges || 0;
+        cities[cid].tt += b.tt || 0;
+      });
+      return res.json({ level: 'city', data: Object.values(cities).sort((a, b) => b.profit - a.profit) });
+    }
+
+    // If cityId but no itemId, return item-level for that city
+    if (!itemId) {
+      const items = {};
+      bilties.forEach(b => {
+        const in_ = b.item?.name || 'Unknown';
+        const iid = b.itemId;
+        if (!items[iid]) items[iid] = { itemId: iid, item: in_, profit: 0, bilties: 0, rent: 0, labor: 0 };
+        items[iid].profit += (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0);
+        items[iid].bilties++;
+        items[iid].rent += b.rent || 0;
+        items[iid].labor += b.labor || 0;
+      });
+      return res.json({ level: 'item', data: Object.values(items).sort((a, b) => b.profit - a.profit) });
+    }
+
+    // If both, return top parties for that city+item
+    const parties = {};
+    bilties.forEach(b => {
+      const pn = b.party?.name || 'Unknown';
+      const pid = b.partyId;
+      if (!parties[pid]) parties[pid] = { partyId: pid, party: pn, profit: 0, bilties: 0, rent: 0, labor: 0, type: b.party?.partyType || 'RECEIVER' };
+      parties[pid].profit += (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0);
+      parties[pid].bilties++;
+      parties[pid].rent += b.rent || 0;
+      parties[pid].labor += b.labor || 0;
+    });
+    res.json({ level: 'party', data: Object.values(parties).sort((a, b) => b.profit - a.profit) });
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Failed' }); }
+});
+
+// GET /api/analytics/inactive-detail — Inactive party with average period
+router.get('/inactive-detail', authMiddleware, async (req, res) => {
+  try {
+    const { cityId } = req.query;
+    const where = {};
+    if (cityId) where.cityId = parseInt(cityId);
+
+    // Get all parties with their bilties
+    const parties = await prisma.party.findMany({
+      where,
+      include: { city: true, item: true }
+    });
+
+    const result = [];
+    for (const p of parties) {
+      const bilties = await prisma.bilty.findMany({
+        where: { partyId: p.id, status: { not: 'CANCELLED' } },
+        orderBy: { biltyDate: 'asc' },
+        select: { biltyDate: true, rent: true, labor: true }
+      });
+      if (bilties.length < 2) continue;
+
+      // Calculate average gap between entries
+      let totalGap = 0;
+      for (let i = 1; i < bilties.length; i++) {
+        const gap = (new Date(bilties[i].biltyDate) - new Date(bilties[i-1].biltyDate)) / (1000 * 60 * 60 * 24);
+        totalGap += gap;
+      }
+      const avgPeriod = Math.round(totalGap / (bilties.length - 1));
+      const lastDate = new Date(bilties[bilties.length - 1].biltyDate);
+      const daysSinceLast = Math.floor((new Date() - lastDate) / (1000 * 60 * 60 * 24));
+      const isOverdue = daysSinceLast > avgPeriod;
+      const totalRent = bilties.reduce((s, b) => s + (b.rent || 0), 0);
+
+      result.push({
+        partyId: p.id, name: p.name, city: p.city?.name, item: p.item?.name,
+        type: p.partyType, totalBilties: bilties.length, avgPeriod, daysSinceLast,
+        isOverdue, lastDate: lastDate.toISOString(), totalRent,
+        entries: bilties.slice(-10).map(b => ({ date: b.biltyDate, rent: b.rent, labor: b.labor }))
+      });
+    }
+
+    // Sort: overdue first, then by days since last
+    result.sort((a, b) => (b.isOverdue ? 1 : 0) - (a.isOverdue ? 1 : 0) || b.daysSinceLast - a.daysSinceLast);
+    res.json({ data: result });
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Failed' }); }
+});
+
 module.exports = router;

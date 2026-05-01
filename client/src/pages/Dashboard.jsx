@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { analyticsAPI, citiesAPI } from '../services/api';
 import { TrendingUp, FileText, MapPin, DollarSign, Wallet, BarChart3, Users, AlertTriangle, Calendar } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -7,6 +8,7 @@ import toast from 'react-hot-toast';
 const COLORS = ['#6366f1', '#f59e0b', '#22c55e', '#ec4899', '#0ea5e9', '#a855f7', '#ef4444', '#14b8a6'];
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [cities, setCities] = useState([]);
   const [cityId, setCityId] = useState('');
   const [dateRange, setDateRange] = useState('month'); // today, week, month, year, custom
@@ -158,19 +160,21 @@ export default function Dashboard() {
           {/* ─── KPI Cards ─── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14, marginBottom: 24 }}>
             {[
-              { icon: DollarSign, label: 'Total Revenue', value: `₨ ${fmt(summary?.totalRevenue)}`, color: '#6366f1', bg: 'rgba(99,102,241,0.1)' },
-              { icon: FileText, label: 'Vouchers', value: summary?.totalVouchers || 0, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
-              { icon: BarChart3, label: 'Bilties', value: summary?.totalBilties || 0, color: '#22c55e', bg: 'rgba(34,197,94,0.1)' },
+              { icon: DollarSign, label: 'Total Profit', value: `₨ ${fmt(summary?.totalRevenue)}`, color: '#22c55e', bg: 'rgba(34,197,94,0.1)', link: '/analytics/profit' },
+              { icon: BarChart3, label: 'Bilties', value: summary?.totalBilties || 0, color: '#6366f1', bg: 'rgba(99,102,241,0.1)', link: '/analytics/bilties' },
               { icon: TrendingUp, label: 'Recovery Rate', value: `${summary?.recoveryRate || 0}%`, color: summary?.recoveryRate >= 70 ? '#22c55e' : '#ef4444', bg: summary?.recoveryRate >= 70 ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)' },
               { icon: Wallet, label: 'Pending', value: `₨ ${fmt(summary?.totalPending)}`, color: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
-              { icon: MapPin, label: 'Active Cities', value: summary?.activeCities || 0, color: '#0ea5e9', bg: 'rgba(14,165,233,0.1)' },
+              { icon: MapPin, label: 'City Profit', value: 'View →', color: '#0ea5e9', bg: 'rgba(14,165,233,0.1)', link: '/analytics/city-profit' },
+              { icon: AlertTriangle, label: 'Inactive Parties', value: 'Monitor →', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', link: '/analytics/inactive-parties' },
             ].map((card, i) => (
-              <div key={i} style={{ padding: '18px 16px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
+              <div key={i} onClick={() => card.link && navigate(card.link)}
+                style={{ padding: '18px 16px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg-card)', cursor: card.link ? 'pointer' : 'default', transition: 'all 0.2s' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                   <div style={{ width: 36, height: 36, borderRadius: 8, background: card.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <card.icon size={18} color={card.color} />
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{card.label}</span>
+                  {card.link && <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--text-muted)' }}>Click →</span>}
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 800, color: card.color }}>{card.value}</div>
               </div>

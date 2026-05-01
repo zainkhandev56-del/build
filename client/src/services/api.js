@@ -111,6 +111,14 @@ export const settingsAPI = {
   changePassword: (data) => api.put('/settings/password', data),
 };
 
+// ─── Expenses ───
+export const expensesAPI = {
+  list: (params) => api.get('/expenses', { params }),
+  summary: (params) => api.get('/expenses/summary', { params }),
+  create: (data) => api.post('/expenses', data),
+  delete: (id) => api.delete(`/expenses/${id}`),
+};
+
 // ─── Analytics ───
 export const analyticsAPI = {
   summary: (params) => api.get('/analytics/summary', { params }),
@@ -120,6 +128,10 @@ export const analyticsAPI = {
   billingComposition: (params) => api.get('/analytics/billing-composition', { params }),
   itemBreakdown: (params) => api.get('/analytics/item-breakdown', { params }),
   recoveryStatus: (params) => api.get('/analytics/recovery-status', { params }),
+  profitBreakdown: (params) => api.get('/analytics/profit-breakdown', { params }),
+  biltyAnalytics: (params) => api.get('/analytics/bilty-analytics', { params }),
+  cityDrill: (params) => api.get('/analytics/city-drill', { params }),
+  inactiveDetail: (params) => api.get('/analytics/inactive-detail', { params }),
 };
 
 export default api;

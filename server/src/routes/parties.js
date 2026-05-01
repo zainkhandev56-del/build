@@ -122,7 +122,12 @@ router.get('/history', authMiddleware, adminOnly, async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    res.json({ data: logs });
+    // Enrich with party name and city
+    const allParties = await prisma.party.findMany({ include: { city: true, item: true } });
+    const partyMap = {};
+    allParties.forEach(p => { partyMap[p.id] = { name: p.name, city: p.city?.name || '', item: p.item?.name || 'Any' }; });
+    const enriched = logs.map(l => ({ ...l, partyName: partyMap[l.entityId]?.name || '', partyCity: partyMap[l.entityId]?.city || '', partyItem: partyMap[l.entityId]?.item || '' }));
+    res.json({ data: enriched });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch party history.' });
   }

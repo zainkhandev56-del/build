@@ -16,6 +16,10 @@ import AdminBackup from './pages/AdminBackup';
 import AdminSettings from './pages/AdminSettings';
 import AdminAudit from './pages/AdminAudit';
 import VoucherProceed from './pages/VoucherProceed';
+import ProfitDetail from './pages/ProfitDetail';
+import BiltyAnalytics from './pages/BiltyAnalytics';
+import CityProfit from './pages/CityProfit';
+import InactivePartyDetail from './pages/InactivePartyDetail';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
@@ -183,6 +187,10 @@ function App() {
             {isAdmin && (
               <Route element={<ProtectedRoute adminOnly={true} />}>
                 <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/analytics/profit" element={<ProfitDetail />} />
+                <Route path="/analytics/bilties" element={<BiltyAnalytics />} />
+                <Route path="/analytics/city-profit" element={<CityProfit />} />
+                <Route path="/analytics/inactive-parties" element={<InactivePartyDetail />} />
                 <Route path="/bilties" element={<BiltyList />} />
                 <Route path="/admin/rates" element={<AdminRates />} />
                 <Route path="/admin/master" element={<AdminMaster />} />

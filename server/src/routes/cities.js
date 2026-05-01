@@ -45,6 +45,11 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
     }
     name = name.trim();
 
+    // Duplicate check
+    const allCities = await prisma.city.findMany();
+    const existing = allCities.find(c => c.name.toLowerCase() === name.toLowerCase());
+    if (existing) return res.status(400).json({ error: `City "${name}" already exists.` });
+
     const city = await prisma.city.create({ data: { name } });
     await logAudit('CREATE', 'CITY', city.id, `Created city: ${city.name}`, req.user.username);
     res.status(201).json(city);
@@ -72,11 +77,11 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
       where: { id: parseInt(req.params.id) },
       data: updateData,
     });
-    const changes = [];
+    const changes = [`City: ${city.name}`];
     if (name !== undefined) changes.push(`Name changed to ${name}`);
-    if (isActive !== undefined) changes.push(`Status changed to ${isActive ? 'Active' : 'Deactive'}`);
-    if (deliveryChargeType !== undefined) changes.push(`Delivery charge type: ${deliveryChargeType}`);
-    if (deliveryChargePercent !== undefined) changes.push(`Delivery charge %: ${deliveryChargePercent}`);
+    if (isActive !== undefined) changes.push(`Status: ${isActive ? 'Active' : 'Deactive'}`);
+    if (deliveryChargeType !== undefined) changes.push(`Delivery type: ${deliveryChargeType === 'RENT' ? 'By Rent' : 'By Net'}`);
+    if (deliveryChargePercent !== undefined) changes.push(`Delivery %: ${deliveryChargePercent}%`);
     await logAudit('UPDATE', 'CITY', city.id, changes.join(' | '), req.user.username);
     res.json(city);
   } catch (err) {
@@ -94,7 +99,12 @@ router.get('/history', authMiddleware, adminOnly, async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    res.json({ data: logs });
+    // Attach city names
+    const cities = await prisma.city.findMany();
+    const cityMap = {};
+    cities.forEach(c => { cityMap[c.id] = c.name; });
+    const enriched = logs.map(l => ({ ...l, cityName: cityMap[l.entityId] || `City #${l.entityId}` }));
+    res.json({ data: enriched });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch city history.' });
   }

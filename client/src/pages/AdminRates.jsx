@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { ratesAPI, citiesAPI, itemsAPI, subItemsAPI } from '../services/api';
-import { Activity, Save, Edit, MapPin, Plus, Zap, X, Clock, User, History } from 'lucide-react';
+import { Activity, Save, Edit, MapPin, Plus, Zap, X, Clock, User, History, Search, ArrowUpDown } from 'lucide-react';
 import Pagination from '../components/Pagination';
 import toast from 'react-hot-toast';
 
@@ -18,9 +18,16 @@ export default function AdminRates() {
   // Sub-items
   const [availableSubItems, setAvailableSubItems] = useState([]);
 
+  // Search & Sort
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('name-asc');
+  const [partySortBy, setPartySortBy] = useState('name-asc');
+
   const [historyModal, setHistoryModal] = useState({ show: false, logs: [] });
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(10);
+  const [historyFilterCity, setHistoryFilterCity] = useState('');
+  const [historyFilterItem, setHistoryFilterItem] = useState('');
 
   useEffect(() => { loadData(); }, []);
 
@@ -62,7 +69,7 @@ export default function AdminRates() {
   }
 
   function handleEditClick(rate) {
-    setForm({ id: rate.id, cityId: rate.cityId, itemId: rate.itemId, rentRate: rate.rentRate, laborRate: rate.laborRate, biltyCharges: '', tt: '', ttEnabled: false });
+    setForm({ id: rate.id, cityId: rate.cityId, itemId: rate.itemId, rentRate: rate.rentRate, laborRate: rate.laborRate, biltyCharges: rate.biltyCharges || '', tt: rate.tt || '', ttEnabled: (rate.tt || 0) > 0 });
     setIsEditing(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -78,10 +85,10 @@ export default function AdminRates() {
     setSaving(true);
     try {
       if (isEditing && form.id) {
-        await ratesAPI.updateGeneral(form.id, { rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
+        await ratesAPI.updateGeneral(form.id, { rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0, biltyCharges: parseInt(form.biltyCharges) || 0, tt: form.ttEnabled ? (parseInt(form.tt) || 0) : 0 });
         toast.success('Rate updated!');
       } else {
-        await ratesAPI.createGeneral({ cityId: parseInt(cityToUse), itemId: parseInt(form.itemId), rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0 });
+        await ratesAPI.createGeneral({ cityId: parseInt(cityToUse), itemId: parseInt(form.itemId), rentRate: parseInt(form.rentRate) || 0, laborRate: parseInt(form.laborRate) || 0, biltyCharges: parseInt(form.biltyCharges) || 0, tt: form.ttEnabled ? (parseInt(form.tt) || 0) : 0 });
         toast.success('Rate created!');
       }
       handleNewRate(selectedCity);
@@ -94,8 +101,11 @@ export default function AdminRates() {
   async function showHistory() {
     try {
       const res = await ratesAPI.history(selectedCity ? { cityId: selectedCity } : {});
-      setHistoryModal({ show: true, logs: res.data });
+      setHistoryModal({ show: true, logs: res.data, cityLocked: !!selectedCity });
       setHistoryPage(1);
+      // Reset filters — if city selected, no need for city filter
+      setHistoryFilterCity('');
+      setHistoryFilterItem('');
     } catch { toast.error('Failed to load history'); }
   }
 
@@ -120,12 +130,55 @@ export default function AdminRates() {
     return groups;
   }, [generalRates, partyRates]);
 
-  const allGroupEntries = Object.entries(itemRateGroups);
   const selectedCityName = cities.find(c => c.id === parseInt(selectedCity))?.name || '';
 
-  // History pagination
-  const paginatedHistory = historyModal.logs.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
-  const historyTotalPages = Math.ceil(historyModal.logs.length / historyPageSize);
+  // Sort helper for party rates
+  function sortParties(list) {
+    return [...list].sort((a, b) => {
+      switch (partySortBy) {
+        case 'name-asc': return (a.party?.name || '').localeCompare(b.party?.name || '');
+        case 'name-desc': return (b.party?.name || '').localeCompare(a.party?.name || '');
+        case 'rent-asc': return (a.rentRate || 0) - (b.rentRate || 0);
+        case 'rent-desc': return (b.rentRate || 0) - (a.rentRate || 0);
+        case 'labor-asc': return (a.laborRate || 0) - (b.laborRate || 0);
+        case 'labor-desc': return (b.laborRate || 0) - (a.laborRate || 0);
+        default: return 0;
+      }
+    });
+  }
+
+  // Filter + sort item groups
+  const allGroupEntries = useMemo(() => {
+    let entries = Object.entries(itemRateGroups);
+    // Search filter
+    if (searchQuery.trim()) {
+      entries = entries.filter(([, group]) => group.name.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+    // Sort items
+    entries.sort((a, b) => {
+      const [, gA] = a;
+      const [, gB] = b;
+      switch (sortBy) {
+        case 'name-asc': return gA.name.localeCompare(gB.name);
+        case 'name-desc': return gB.name.localeCompare(gA.name);
+        case 'rent-high': return (gB.general?.rentRate || 0) - (gA.general?.rentRate || 0);
+        case 'rent-low': return (gA.general?.rentRate || 0) - (gB.general?.rentRate || 0);
+        case 'most-parties': return (gB.senderParties.length + gB.receiverParties.length) - (gA.senderParties.length + gA.receiverParties.length);
+        default: return 0;
+      }
+    });
+    return entries;
+  }, [itemRateGroups, searchQuery, sortBy]);
+
+  // History filter + pagination
+  const filteredHistory = useMemo(() => {
+    let list = historyModal.logs || [];
+    if (historyFilterCity) list = list.filter(l => (l.cityName || '').toLowerCase().includes(historyFilterCity.toLowerCase()));
+    if (historyFilterItem) list = list.filter(l => (l.item?.name || '').toLowerCase().includes(historyFilterItem.toLowerCase()));
+    return list;
+  }, [historyModal.logs, historyFilterCity, historyFilterItem]);
+  const paginatedHistory = filteredHistory.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
+  const historyTotalPages = Math.ceil(filteredHistory.length / historyPageSize);
 
   function timeAgo(date) {
     const now = new Date();
@@ -234,8 +287,43 @@ export default function AdminRates() {
             </button>
           </div>
 
-          {/* Items & Rates List */}
-          <h3 style={{ fontSize: 16, marginBottom: 16 }}>{selectedCityName} — Items & Rates <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({allGroupEntries.length})</span></h3>
+          {/* Items & Rates List Header */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+            <h3 style={{ fontSize: 16, margin: 0 }}>{selectedCityName} — Items & Rates <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({allGroupEntries.length})</span></h3>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {/* Item Sort */}
+              <div style={{ position: 'relative', width: 155 }}>
+                <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
+                  style={{ paddingLeft: 32, fontSize: 12, height: 36, appearance: 'auto' }}>
+                  <option value="name-asc">Item A→Z</option>
+                  <option value="name-desc">Item Z→A</option>
+                  <option value="rent-high">Rent High→Low</option>
+                  <option value="rent-low">Rent Low→High</option>
+                  <option value="most-parties">Most Parties</option>
+                </select>
+              </div>
+              {/* Party Sort */}
+              <div style={{ position: 'relative', width: 165 }}>
+                <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <select className="form-select" value={partySortBy} onChange={e => setPartySortBy(e.target.value)}
+                  style={{ paddingLeft: 32, fontSize: 12, height: 36, appearance: 'auto' }}>
+                  <option value="name-asc">Party A→Z</option>
+                  <option value="name-desc">Party Z→A</option>
+                  <option value="rent-asc">Rent Low→High</option>
+                  <option value="rent-desc">Rent High→Low</option>
+                  <option value="labor-asc">Labor Low→High</option>
+                  <option value="labor-desc">Labor High→Low</option>
+                </select>
+              </div>
+              {/* Search */}
+              <div style={{ position: 'relative', width: 200 }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+                <input className="form-input" placeholder="Search item..." style={{ paddingLeft: 32, fontSize: 13, height: 36 }}
+                  value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+              </div>
+            </div>
+          </div>
           {allGroupEntries.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No rates set for this city yet.</div>
           ) : (
@@ -254,6 +342,16 @@ export default function AdminRates() {
                           <span style={{ padding: '3px 10px', borderRadius: 6, fontSize: 12, fontWeight: 700, background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
                             Labor: ₨ {group.general.laborRate}
                           </span>
+                          {group.general.biltyCharges > 0 && (
+                            <span style={{ padding: '3px 10px', borderRadius: 6, fontSize: 12, fontWeight: 700, background: 'rgba(14,165,233,0.1)', color: '#0ea5e9' }}>
+                              BB: ₨ {group.general.biltyCharges}
+                            </span>
+                          )}
+                          {group.general.tt > 0 && (
+                            <span style={{ padding: '3px 10px', borderRadius: 6, fontSize: 12, fontWeight: 700, background: 'rgba(34,197,94,0.1)', color: '#22c55e', display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <Zap size={12} /> TT: ₨ {group.general.tt}
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No general rate</span>
@@ -268,54 +366,80 @@ export default function AdminRates() {
 
                   {/* Party Rates — Separated by Sender/Receiver */}
                   {(group.receiverParties.length > 0 || group.senderParties.length > 0) && (
-                    <div style={{ padding: '8px 0' }}>
+                    <div style={{ padding: '10px 14px' }}>
                       {/* Receiver Parties */}
                       {group.receiverParties.length > 0 && (
                         <>
-                          <div style={{ padding: '6px 18px', fontSize: 11, fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b' }} /> Receiver Rates ({group.receiverParties.length})
+                          <div style={{ padding: '6px 4px', fontSize: 11, fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#fbbf24' }} /> Receiver Rates ({group.receiverParties.length})
                           </div>
-                          {group.receiverParties.map(pr => (
-                            <div key={pr.id} style={{ padding: '8px 18px 8px 36px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)', fontSize: 13 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                                <span style={{ fontWeight: 500 }}>{pr.party?.name}</span>
-                                {pr.subItem && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: 'rgba(168,85,247,0.1)', color: '#a855f7' }}>{pr.subItem.name}</span>}
-                                {pr.ttEnabled && <Zap size={12} color="#22c55e" />}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {sortParties(group.receiverParties).map(pr => (
+                              <div key={pr.id} style={{
+                                padding: '10px 14px', borderRadius: 10,
+                                background: 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
+                                border: '1px solid rgba(245,158,11,0.2)',
+                                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <div style={{
+                                    width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    background: 'rgba(245,158,11,0.15)', color: '#fbbf24', fontWeight: 800, fontSize: 13,
+                                  }}>
+                                    {(pr.party?.name || '?').charAt(0).toUpperCase()}
+                                  </div>
+                                  <span style={{ fontWeight: 700, fontSize: 14 }}>{pr.party?.name}</span>
+                                  <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: 'rgba(245,158,11,0.2)', color: '#fbbf24' }}>Receiver</span>
+                                  {pr.subItem && <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>{pr.subItem.name}</span>}
+                                  {pr.ttEnabled && <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}><Zap size={10} /> TT</span>}
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                  <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(99,102,241,0.1)', color: '#a5b4fc' }}>R: {pr.rentRate}</span>
+                                  <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(14,165,233,0.1)', color: '#7dd3fc' }}>L: {pr.laborRate}</span>
+                                  {pr.biltyCharges > 0 && <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(245,158,11,0.1)', color: '#fcd34d' }}>BB: {pr.biltyCharges}</span>}
+                                  {pr.tt > 0 && <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(34,197,94,0.1)', color: '#86efac' }}>TT: {pr.tt}</span>}
+                                </div>
                               </div>
-                              <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                                <span>₨ {pr.rentRate}</span>
-                                <span style={{ color: 'var(--text-muted)' }}>|</span>
-                                <span>₨ {pr.laborRate}</span>
-                                {pr.biltyCharges > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>B:{pr.biltyCharges}</span>}
-                                {pr.tt > 0 && <span style={{ fontSize: 11, color: '#22c55e' }}>TT:{pr.tt}</span>}
-                              </div>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </>
                       )}
 
                       {/* Sender Parties */}
                       {group.senderParties.length > 0 && (
                         <>
-                          <div style={{ padding: '6px 18px', marginTop: group.receiverParties.length > 0 ? 8 : 0, fontSize: 11, fontWeight: 700, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#6366f1' }} /> Sender Rates ({group.senderParties.length})
+                          <div style={{ padding: '6px 4px', marginTop: group.receiverParties.length > 0 ? 12 : 0, fontSize: 11, fontWeight: 700, color: '#818cf8', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#818cf8' }} /> Sender Rates ({group.senderParties.length})
                           </div>
-                          {group.senderParties.map(pr => (
-                            <div key={pr.id} style={{ padding: '8px 18px 8px 36px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)', fontSize: 13 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                                <span style={{ fontWeight: 500 }}>{pr.party?.name}</span>
-                                {pr.subItem && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: 'rgba(168,85,247,0.1)', color: '#a855f7' }}>{pr.subItem.name}</span>}
-                                {pr.ttEnabled && <Zap size={12} color="#22c55e" />}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {sortParties(group.senderParties).map(pr => (
+                              <div key={pr.id} style={{
+                                padding: '10px 14px', borderRadius: 10,
+                                background: 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))',
+                                border: '1px solid rgba(99,102,241,0.2)',
+                                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <div style={{
+                                    width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    background: 'rgba(99,102,241,0.15)', color: '#818cf8', fontWeight: 800, fontSize: 13,
+                                  }}>
+                                    {(pr.party?.name || '?').charAt(0).toUpperCase()}
+                                  </div>
+                                  <span style={{ fontWeight: 700, fontSize: 14 }}>{pr.party?.name}</span>
+                                  <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: 'rgba(99,102,241,0.2)', color: '#818cf8' }}>Sender</span>
+                                  {pr.subItem && <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>{pr.subItem.name}</span>}
+                                  {pr.ttEnabled && <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}><Zap size={10} /> TT</span>}
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                  <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(99,102,241,0.1)', color: '#a5b4fc' }}>R: {pr.rentRate}</span>
+                                  <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(14,165,233,0.1)', color: '#7dd3fc' }}>L: {pr.laborRate}</span>
+                                  {pr.biltyCharges > 0 && <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(245,158,11,0.1)', color: '#fcd34d' }}>BB: {pr.biltyCharges}</span>}
+                                  {pr.tt > 0 && <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: 'rgba(34,197,94,0.1)', color: '#86efac' }}>TT: {pr.tt}</span>}
+                                </div>
                               </div>
-                              <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                                <span>₨ {pr.rentRate}</span>
-                                <span style={{ color: 'var(--text-muted)' }}>|</span>
-                                <span>₨ {pr.laborRate}</span>
-                                {pr.biltyCharges > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>B:{pr.biltyCharges}</span>}
-                                {pr.tt > 0 && <span style={{ fontSize: 11, color: '#22c55e' }}>TT:{pr.tt}</span>}
-                              </div>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </>
                       )}
                     </div>
@@ -327,60 +451,81 @@ export default function AdminRates() {
         </>
       )}
 
-      {/* History Modal — Timeline */}
+      {/* History Modal — Table */}
       {historyModal.show && (
         <div className="modal-overlay" onClick={() => setHistoryModal({ show: false, logs: [] })}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: '80vh', overflow: 'auto' }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 950, maxHeight: '85vh', overflow: 'auto', padding: '28px 32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={18} /> Rate Change History ({historyModal.logs.length})
+                <History size={18} /> Rate Change History ({filteredHistory.length}{filteredHistory.length !== historyModal.logs.length ? ` / ${historyModal.logs.length}` : ''})
               </h3>
               <button className="btn-secondary btn-sm" onClick={() => setHistoryModal({ show: false, logs: [] })}><X size={14} /></button>
             </div>
 
-            {historyModal.logs.length === 0 ? (
+            {/* Filters — hide city filter when viewing specific city's history */}
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              {!historyModal.cityLocked && (
+                <select className="form-select" value={historyFilterCity} onChange={e => { setHistoryFilterCity(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                  <option value="">All Cities</option>
+                  {cities.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                </select>
+              )}
+              <select className="form-select" value={historyFilterItem} onChange={e => { setHistoryFilterItem(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                <option value="">All Items</option>
+                {items.map(i => <option key={i.id} value={i.name}>{i.name}</option>)}
+              </select>
+              {historyFilterItem && (
+                <button className="btn-secondary btn-sm" onClick={() => { setHistoryFilterItem(''); setHistoryPage(1); }} style={{ fontSize: 11 }}>Clear</button>
+              )}
+            </div>
+
+            {filteredHistory.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                 <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
                 <p>No history found.</p>
               </div>
             ) : (
               <>
-                <div style={{ position: 'relative', paddingLeft: 24 }}>
-                  <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
-                  {paginatedHistory.map((log, i) => (
-                    <div key={log.id} style={{ position: 'relative', marginBottom: i < paginatedHistory.length - 1 ? 16 : 0 }}>
-                      <div style={{ position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%', background: '#6366f1', border: '2px solid var(--bg-card)' }} />
-                      <div style={{ padding: '12px 16px', borderRadius: 10, background: 'rgba(0,0,0,0.08)', border: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <span style={{ fontWeight: 600, fontSize: 13 }}>{log.item?.name || 'Item'}</span>
-                            <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: log.partyId ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)', color: log.partyId ? '#f59e0b' : '#6366f1' }}>
-                              {log.partyId ? 'Party' : 'General'}
+                <div className="table-wrapper">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Item</th>
+                        <th>City</th>
+                        <th>Type</th>
+                        <th>Old Rent</th>
+                        <th>New Rent</th>
+                        <th>Old Labor</th>
+                        <th>New Labor</th>
+                        <th>By</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedHistory.map(log => (
+                        <tr key={log.id}>
+                          <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(log.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(log.createdAt).toLocaleTimeString()}</span></td>
+                          <td style={{ fontWeight: 600 }}>{log.item?.name}</td>
+                          <td>
+                            <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: 'rgba(14,165,233,0.1)', color: '#0ea5e9' }}>
+                              {log.cityName}
                             </span>
-                          </div>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Clock size={10} /> {timeAgo(log.createdAt)}
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 20, fontSize: 13 }}>
-                          <div>
-                            <span style={{ color: 'var(--text-muted)' }}>Rent: </span>
-                            <span style={{ textDecoration: 'line-through', opacity: 0.5 }}>₨{log.oldRent}</span>
-                            <span style={{ marginLeft: 4, color: '#22c55e', fontWeight: 700 }}>₨{log.newRent}</span>
-                          </div>
-                          <div>
-                            <span style={{ color: 'var(--text-muted)' }}>Labor: </span>
-                            <span style={{ textDecoration: 'line-through', opacity: 0.5 }}>₨{log.oldLabor}</span>
-                            <span style={{ marginLeft: 4, color: '#22c55e', fontWeight: 700 }}>₨{log.newLabor}</span>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}><User size={10} /> {log.changedBy}</span>
-                          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(log.createdAt).toLocaleString()}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                          </td>
+                          <td>
+                            <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
+                              background: log.partyId ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)',
+                              color: log.partyId ? '#f59e0b' : '#6366f1',
+                            }}>{log.partyId ? 'Party' : 'General'}</span>
+                          </td>
+                          <td style={{ textDecoration: 'line-through', opacity: 0.5 }}>₨{log.oldRent}</td>
+                          <td style={{ color: '#22c55e', fontWeight: 700 }}>₨{log.newRent}</td>
+                          <td style={{ textDecoration: 'line-through', opacity: 0.5 }}>₨{log.oldLabor}</td>
+                          <td style={{ color: '#22c55e', fontWeight: 700 }}>₨{log.newLabor}</td>
+                          <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{log.changedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
                 <div style={{ marginTop: 16 }}>
                   <Pagination currentPage={historyPage} totalPages={historyTotalPages}

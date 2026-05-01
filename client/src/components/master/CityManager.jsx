@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { citiesAPI } from '../../services/api';
-import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin } from 'lucide-react';
+import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin, ArrowUpDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function CityManager() {
@@ -8,11 +8,15 @@ export default function CityManager() {
   const [formData, setFormData] = useState({ name: '' });
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('name-asc');
   const [editingId, setEditingId] = useState(null);
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const historyPageSize = 10;
+  const [historyFilterCity, setHistoryFilterCity] = useState('');
 
   // Delivery charges modal
   const [deliveryModal, setDeliveryModal] = useState(null);
@@ -28,10 +32,31 @@ export default function CityManager() {
     }
   }
 
-  // Filter cities by search
-  const filteredData = searchQuery.trim()
-    ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
-    : data;
+  // Filter cities by search, then sort
+  const filteredData = (() => {
+    let result = searchQuery.trim()
+      ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
+      : [...data];
+
+    result.sort((a, b) => {
+      switch (sortBy) {
+        case 'name-asc':
+          return a.name.localeCompare(b.name);
+        case 'name-desc':
+          return b.name.localeCompare(a.name);
+        case 'status':
+          return (b.isActive === false ? 0 : 1) - (a.isActive === false ? 0 : 1);
+        case 'newest':
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        case 'oldest':
+          return new Date(a.createdAt) - new Date(b.createdAt);
+        default:
+          return 0;
+      }
+    });
+
+    return result;
+  })();
 
   async function handleAdd() {
     if (!formData.name.trim()) { toast.error('Please enter City name'); return; }
@@ -149,6 +174,17 @@ export default function CityManager() {
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
+          <div style={{ position: 'relative', width: 160 }}>
+            <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
+              style={{ paddingLeft: 32, fontSize: 13, height: 36, appearance: 'auto' }}>
+              <option value="name-asc">Name A→Z</option>
+              <option value="name-desc">Name Z→A</option>
+              <option value="status">Active First</option>
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+            </select>
+          </div>
           <div style={{ position: 'relative', width: 220 }}>
             <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
             <input className="form-input" placeholder="Search..." style={{ paddingLeft: 32, fontSize: 13 }}
@@ -235,77 +271,62 @@ export default function CityManager() {
         </div>
       )}
 
-      {/* ─── History Modal — Timeline Style ─── */}
-      {showHistory && (
+      {/* ─── History Modal — Table Style ─── */}
+      {showHistory && (() => {
+        const filtered = historyFilterCity ? historyData.filter(h => (h.cityName || '').toLowerCase().includes(historyFilterCity.toLowerCase())) : historyData;
+        const paginatedHistory = filtered.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
+        const historyTotalPages = Math.ceil(filtered.length / historyPageSize);
+        return (
         <div className="modal-overlay" onClick={() => setShowHistory(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 550, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 850, maxHeight: '85vh', overflow: 'auto', padding: '28px 32px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={18} /> City History
+                <History size={18} /> City History ({filtered.length}{filtered.length !== historyData.length ? ` / ${historyData.length}` : ''})
               </h3>
               <button className="btn-secondary btn-sm" onClick={() => setShowHistory(false)}><X size={14} /></button>
             </div>
-            {historyData.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
-                <p>No history yet.</p>
-              </div>
-            ) : (
-              <div style={{ position: 'relative', paddingLeft: 24 }}>
-                {/* Timeline line */}
-                <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
-
-                {historyData.map((h, i) => (
-                  <div key={h.id} style={{ position: 'relative', marginBottom: i < historyData.length - 1 ? 20 : 0, paddingBottom: 4 }}>
-                    {/* Timeline dot */}
-                    <div style={{
-                      position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%',
-                      background: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                      border: '2px solid var(--bg-card)',
-                    }} />
-
-                    {/* Content card */}
-                    <div style={{
-                      padding: '12px 16px', borderRadius: 10,
-                      background: 'rgba(0,0,0,0.08)',
-                      border: '1px solid var(--border)',
-                    }}>
-                      {/* Header: Action + Time */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <span style={{
-                          padding: '2px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                          background: h.action === 'CREATE' ? 'rgba(34,197,94,0.12)' : h.action === 'UPDATE' ? 'rgba(99,102,241,0.12)' : 'rgba(239,68,68,0.12)',
-                          color: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                        }}>
-                          {h.action}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={10} /> {timeAgo(h.createdAt)}
-                        </span>
-                      </div>
-
-                      {/* Details */}
-                      <div style={{ marginBottom: 4 }}>
-                        {formatHistoryDetails(h.details)}
-                      </div>
-
-                      {/* Footer: User + Exact date */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <User size={10} /> {h.performedBy}
-                        </span>
-                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {new Date(h.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              <select className="form-select" value={historyFilterCity} onChange={e => { setHistoryFilterCity(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                <option value="">All Cities</option>
+                {[...new Set(historyData.map(h => h.cityName).filter(Boolean))].map(name => (
+                  <option key={name} value={name}>{name}</option>
                 ))}
-              </div>
+              </select>
+              {historyFilterCity && <button className="btn-secondary btn-sm" onClick={() => { setHistoryFilterCity(''); setHistoryPage(1); }} style={{ fontSize: 11 }}>Clear</button>}
+            </div>
+            {filtered.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}><p>No history found.</p></div>
+            ) : (
+              <>
+                <div className="table-wrapper">
+                  <table>
+                    <thead><tr><th>Date</th><th>City</th><th>Action</th><th>Details</th><th>By</th></tr></thead>
+                    <tbody>
+                      {paginatedHistory.map(h => (
+                        <tr key={h.id}>
+                          <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(h.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(h.createdAt).toLocaleTimeString()}</span></td>
+                          <td style={{ fontWeight: 600 }}>{h.cityName || ''}</td>
+                          <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: h.action === 'CREATE' ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)', color: h.action === 'CREATE' ? '#22c55e' : '#6366f1' }}>{h.action}</span></td>
+                          <td style={{ fontSize: 13 }}>{(h.details || '').split(' | ').map((p, j) => <div key={j} style={{ lineHeight: 1.6 }}>{p}</div>)}</td>
+                          <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{h.performedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {historyTotalPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+                    <button className="btn-secondary btn-sm" disabled={historyPage <= 1} onClick={() => setHistoryPage(p => p - 1)}>Prev</button>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>{historyPage} / {historyTotalPages}</span>
+                    <button className="btn-secondary btn-sm" disabled={historyPage >= historyTotalPages} onClick={() => setHistoryPage(p => p + 1)}>Next</button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ─── Delivery Charges Modal ─── */}
       {deliveryModal && (

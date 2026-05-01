@@ -6,6 +6,11 @@ const { logAudit } = require('./audit');
 // ─── Rate Lookup Helper ───
 // subItemId: if provided, look for party with matching subItem rate
 async function lookupRate(cityId, itemId, partyId, subItemId) {
+  // Always fetch general rate for BB/TT fallback
+  const generalRate = await prisma.generalRate.findFirst({ where: { cityId, itemId } });
+  const generalBB = generalRate?.biltyCharges || 0;
+  const generalTT = generalRate?.tt || 0;
+
   if (partyId) {
     // If subItemId given, find party entry with that specific sub-item
     if (subItemId) {
@@ -13,18 +18,17 @@ async function lookupRate(cityId, itemId, partyId, subItemId) {
         where: { id: partyId, itemId, subItemId: parseInt(subItemId) },
       });
       if (subParty && (subParty.rent > 0 || subParty.labor > 0)) {
-        return { rentRate: subParty.rent, laborRate: subParty.labor, biltyCharges: subParty.biltyCharges || 0, tt: subParty.tt || 0, source: 'party-subitem' };
+        return { rentRate: subParty.rent, laborRate: subParty.labor, biltyCharges: subParty.biltyCharges || generalBB, tt: subParty.tt || generalTT, source: 'party-subitem' };
       }
     }
     // Check party rate for this item (without sub-item)
     const party = await prisma.party.findUnique({ where: { id: partyId } });
     if (party && party.itemId === itemId && (party.rent > 0 || party.labor > 0)) {
-      return { rentRate: party.rent, laborRate: party.labor, biltyCharges: party.biltyCharges || 0, tt: party.tt || 0, source: 'party' };
+      return { rentRate: party.rent, laborRate: party.labor, biltyCharges: party.biltyCharges || generalBB, tt: party.tt || generalTT, source: 'party' };
     }
     // Party exists but item doesn't match — fall through to general
   }
-  const generalRate = await prisma.generalRate.findFirst({ where: { cityId, itemId } });
-  if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, biltyCharges: 0, tt: 0, source: 'general' };
+  if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, biltyCharges: generalBB, tt: generalTT, source: 'general' };
   return null;
 }
 
@@ -60,22 +64,24 @@ router.get('/general', async (req, res) => {
 // POST /api/rates/general — Create NEW rate (blocks if exists)
 router.post('/general', authMiddleware, adminOnly, async (req, res) => {
   try {
-    const { cityId, itemId, rentRate, laborRate } = req.body;
-    
+    const { cityId, itemId, rentRate, laborRate, biltyCharges, tt } = req.body;
+
     const existing = await prisma.generalRate.findUnique({
       where: { cityId_itemId: { cityId: parseInt(cityId), itemId: parseInt(itemId) } }
     });
-    
+
     if (existing) {
       return res.status(409).json({ error: 'Rate already exists for this City+Item. Use Edit button to modify.' });
     }
 
     const rate = await prisma.generalRate.create({
-      data: { 
-        cityId: parseInt(cityId), 
-        itemId: parseInt(itemId), 
-        rentRate: parseInt(rentRate) || 0, 
-        laborRate: parseInt(laborRate) || 0 
+      data: {
+        cityId: parseInt(cityId),
+        itemId: parseInt(itemId),
+        rentRate: parseInt(rentRate) || 0,
+        laborRate: parseInt(laborRate) || 0,
+        biltyCharges: parseInt(biltyCharges) || 0,
+        tt: parseInt(tt) || 0
       },
       include: { city: true, item: true }
     });
@@ -90,15 +96,15 @@ router.post('/general', authMiddleware, adminOnly, async (req, res) => {
 // PUT /api/rates/general/:id — Edit existing rate
 router.put('/general/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
-    const { rentRate, laborRate } = req.body;
+    const { rentRate, laborRate, biltyCharges, tt } = req.body;
     const id = parseInt(req.params.id);
-    
+
     const existing = await prisma.generalRate.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Rate not found.' });
 
     const rate = await prisma.generalRate.update({
       where: { id },
-      data: { rentRate: parseInt(rentRate) || 0, laborRate: parseInt(laborRate) || 0 },
+      data: { rentRate: parseInt(rentRate) || 0, laborRate: parseInt(laborRate) || 0, biltyCharges: parseInt(biltyCharges) || 0, tt: parseInt(tt) || 0 },
       include: { city: true, item: true }
     });
 
@@ -156,7 +162,12 @@ router.get('/history', authMiddleware, adminOnly, async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200
     });
-    res.json(history);
+    // Attach city names
+    const cities = await prisma.city.findMany();
+    const cityMap = {};
+    cities.forEach(c => { cityMap[c.id] = c.name; });
+    const enriched = history.map(h => ({ ...h, cityName: cityMap[h.cityId] || 'Unknown' }));
+    res.json(enriched);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch rate history.' });
   }

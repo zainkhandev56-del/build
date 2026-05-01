@@ -18,12 +18,15 @@ export default function PartyManager() {
   const [availableSubItems, setAvailableSubItems] = useState([]);
 
   // Sort
-  const [sortBy, setSortBy] = useState('name'); // name, item, type, date
-  const [showSortMenu, setShowSortMenu] = useState(false);
+  const [sortBy, setSortBy] = useState('name-asc');
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const historyPageSize = 10;
+  const [historyFilterCity, setHistoryFilterCity] = useState('');
+  const [historyFilterParty, setHistoryFilterParty] = useState('');
 
   useEffect(() => {
     citiesAPI.list({ paginate: false }).then(res => setCities((res.data?.data || []).filter(c => c.isActive !== false)));
@@ -54,11 +57,12 @@ export default function PartyManager() {
     if (searchQuery.trim()) {
       list = list.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()));
     }
+    // Filter by type
+    if (sortBy === 'sender') list = list.filter(p => p.partyType === 'SENDER');
+    if (sortBy === 'receiver') list = list.filter(p => p.partyType === 'RECEIVER');
     // Sort
     list.sort((a, b) => {
-      if (sortBy === 'item') return (a.item?.name || 'zzz').localeCompare(b.item?.name || 'zzz');
-      if (sortBy === 'type') return (a.partyType || '').localeCompare(b.partyType || '');
-      if (sortBy === 'date') return new Date(b.createdAt) - new Date(a.createdAt);
+      if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
       return a.name.localeCompare(b.name);
     });
     return list;
@@ -154,10 +158,10 @@ export default function PartyManager() {
   }
 
   const sortOptions = [
-    { value: 'name', label: 'Party Name' },
-    { value: 'item', label: 'Item Type' },
-    { value: 'type', label: 'Sender / Receiver' },
-    { value: 'date', label: 'Date Added' },
+    { value: 'name-asc', label: 'Name A→Z' },
+    { value: 'name-desc', label: 'Name Z→A' },
+    { value: 'sender', label: 'Only Sender' },
+    { value: 'receiver', label: 'Only Receiver' },
   ];
 
   return (
@@ -171,33 +175,34 @@ export default function PartyManager() {
           )}
         </div>
 
-        {/* Sender/Receiver Toggle — Receiver default */}
-        <div style={{ display: 'flex', gap: 0, marginBottom: 16, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', width: 'fit-content' }}>
-          {['RECEIVER', 'SENDER'].map(type => (
-            <button key={type} onClick={() => setFormData({ ...formData, partyType: type })}
-              style={{
-                padding: '8px 20px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13,
-                background: formData.partyType === type ? 'var(--primary)' : 'transparent',
-                color: formData.partyType === type ? '#fff' : 'var(--text-muted)',
-                transition: 'all 0.2s',
-              }}>
-              By {type.charAt(0) + type.slice(1).toLowerCase()}
-            </button>
-          ))}
-        </div>
-
         <div className="form-row">
-          <div className="form-group" style={{ flex: 2 }}>
-            <label className="form-label">Party Name</label>
-            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Party name" onKeyDown={e => e.key === 'Enter' && handleSave()} />
-          </div>
           <div className="form-group">
             <label className="form-label">City</label>
             <select className="form-select" value={formData.cityId} onChange={e => setFormData({ ...formData, cityId: e.target.value })}>
               <option value="">Select City...</option>
               {cities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
+          </div>
+          <div className="form-group" style={{ flex: 2 }}>
+            <label className="form-label">Party Name</label>
+            <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })}
+              placeholder="Party name" onKeyDown={e => e.key === 'Enter' && handleSave()} />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Type</label>
+            <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', height: 42 }}>
+              {['RECEIVER', 'SENDER'].map(type => (
+                <button key={type} onClick={() => setFormData({ ...formData, partyType: type })}
+                  style={{
+                    padding: '0 16px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13,
+                    background: formData.partyType === type ? 'var(--primary)' : 'transparent',
+                    color: formData.partyType === type ? '#fff' : 'var(--text-muted)',
+                    transition: 'all 0.2s',
+                  }}>
+                  {type.charAt(0) + type.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="form-group">
             <label className="form-label">Type of Item</label>
@@ -235,35 +240,31 @@ export default function PartyManager() {
             <input className="form-input" type="number" step="1" min="0" value={formData.biltyCharges} onChange={e => setFormData({ ...formData, biltyCharges: e.target.value })} placeholder="0" />
           </div>
           <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button className="btn-primary" onClick={handleSave} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', justifyContent: 'center' }}>
-              {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Update</> : <><Plus size={16} /> Add Party</>)}
-            </button>
-          </div>
-        </div>
-
-        {/* TT Toggle + TT Value — appears after rent/labor entered */}
-        {(parseInt(formData.rent) > 0 || parseInt(formData.labor) > 0 || parseInt(formData.biltyCharges) > 0) && (
-          <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
             <button
               onClick={() => setFormData({ ...formData, ttEnabled: !formData.ttEnabled, tt: formData.ttEnabled ? '' : formData.tt })}
               style={{
-                padding: '8px 16px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer',
+                padding: '0 14px', height: 42, borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer',
                 fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6,
                 background: formData.ttEnabled ? 'rgba(34,197,94,0.1)' : 'transparent',
                 color: formData.ttEnabled ? '#22c55e' : 'var(--text-muted)',
               }}
             >
-              <Zap size={14} /> {formData.ttEnabled ? 'TT Enabled' : 'Enable TT'}
+              <Zap size={14} /> {formData.ttEnabled ? 'TT On' : 'TT'}
             </button>
-            {formData.ttEnabled && (
-              <div className="form-group" style={{ margin: 0, flex: 1, maxWidth: 200 }}>
-                <input className="form-input" type="number" min="0" value={formData.tt}
-                  onChange={e => setFormData({ ...formData, tt: e.target.value })}
-                  placeholder="TT value" style={{ fontSize: 14, fontWeight: 600 }} />
-              </div>
-            )}
           </div>
-        )}
+          {formData.ttEnabled && (
+            <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+              <input className="form-input" type="number" min="0" value={formData.tt}
+                onChange={e => setFormData({ ...formData, tt: e.target.value })}
+                placeholder="TT value" style={{ fontSize: 14, fontWeight: 600, height: 42, width: 120 }} />
+            </div>
+          )}
+          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <button className="btn-primary" onClick={handleSave} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 42, justifyContent: 'center' }}>
+              {saving ? 'Saving...' : (editingId ? <><Save size={16} /> Update</> : <><Plus size={16} /> Add Party</>)}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ─── City Cards ─── */}
@@ -300,26 +301,14 @@ export default function PartyManager() {
               {cityGroups[selectedCity]?.name} — Parties <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({cityParties.length})</span>
             </h3>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {/* Sort Menu */}
-              <div style={{ position: 'relative' }}>
-                <button className="btn-secondary btn-sm" onClick={() => setShowSortMenu(!showSortMenu)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <ArrowUpDown size={13} /> Sort
-                </button>
-                {showSortMenu && (
-                  <div style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: 4, zIndex: 10, minWidth: 160, boxShadow: '0 8px 24px rgba(0,0,0,0.3)' }}>
-                    {sortOptions.map(opt => (
-                      <button key={opt.value} onClick={() => { setSortBy(opt.value); setShowSortMenu(false); }}
-                        style={{
-                          display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', border: 'none', cursor: 'pointer',
-                          borderRadius: 6, fontSize: 13, fontWeight: sortBy === opt.value ? 700 : 400,
-                          background: sortBy === opt.value ? 'rgba(99,102,241,0.1)' : 'transparent',
-                          color: sortBy === opt.value ? 'var(--primary)' : 'var(--text-primary)',
-                        }}>
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div style={{ position: 'relative', width: 160 }}>
+                <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
+                  style={{ paddingLeft: 32, fontSize: 13, height: 36, appearance: 'auto' }}>
+                  {sortOptions.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
               <div style={{ position: 'relative', width: 200 }}>
                 <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
@@ -354,37 +343,49 @@ export default function PartyManager() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {group.parties.map(p => (
                       <div key={p.id} style={{
-                        padding: '14px 18px', borderRadius: 10, border: '1px solid var(--border)',
-                        background: 'var(--bg-card)', transition: 'all 0.2s',
+                        padding: '16px 20px', borderRadius: 12,
+                        border: p.partyType === 'SENDER' ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(245,158,11,0.25)',
+                        background: p.partyType === 'SENDER'
+                          ? 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))'
+                          : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
+                        transition: 'all 0.2s',
                       }}>
                         {/* Top row: Name + Type badge + Item + Actions */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 15, fontWeight: 600 }}>{p.name}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div style={{
+                              width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.15)' : 'rgba(245,158,11,0.15)',
+                              color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
+                              fontWeight: 800, fontSize: 16,
+                            }}>
+                              {p.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
                             <span style={{
-                              padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 700,
-                              background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.1)' : 'rgba(245,158,11,0.1)',
-                              color: p.partyType === 'SENDER' ? '#6366f1' : '#f59e0b',
+                              padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700,
+                              background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.2)' : 'rgba(245,158,11,0.2)',
+                              color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
                             }}>
                               {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
                             </span>
                             {p.item && (
-                              <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: 'rgba(99,102,241,0.06)', color: 'var(--text-muted)' }}>
+                              <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>
                                 {p.item.name}
                               </span>
                             )}
                             {p.subItem && (
-                              <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: 'rgba(168,85,247,0.1)', color: '#a855f7' }}>
+                              <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>
                                 {p.subItem.name}
                               </span>
                             )}
                             {p.ttEnabled && (
-                              <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 700, background: 'rgba(34,197,94,0.1)', color: '#22c55e' }}>
-                                <Zap size={10} /> TT
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
+                                <Zap size={11} /> TT
                               </span>
                             )}
                           </div>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
                             <button className="btn-secondary btn-sm" onClick={() => handleEditClick(p)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
                               <Edit size={12} /> Edit
@@ -392,31 +393,31 @@ export default function PartyManager() {
                           </div>
                         </div>
 
-                        {/* Rate details bar */}
+                        {/* Rate details bar — colorful */}
                         {(p.rent > 0 || p.labor > 0 || p.biltyCharges > 0 || p.tt > 0) && (
-                          <div style={{ display: 'flex', gap: 16, marginTop: 10, padding: '8px 14px', borderRadius: 8, background: 'rgba(0,0,0,0.06)' }}>
+                          <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
                             {p.rent > 0 && (
-                              <div style={{ textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Rent</div>
-                                <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {p.rent}</div>
+                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
+                                <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
+                                <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {p.rent}</div>
                               </div>
                             )}
                             {p.labor > 0 && (
-                              <div style={{ textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Labor</div>
-                                <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {p.labor}</div>
+                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+                                <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
+                                <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {p.labor}</div>
                               </div>
                             )}
                             {p.biltyCharges > 0 && (
-                              <div style={{ textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Bilty Chg</div>
-                                <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {p.biltyCharges}</div>
+                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
+                                <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
+                                <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
                               </div>
                             )}
                             {p.tt > 0 && (
-                              <div style={{ textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>TT</div>
-                                <div style={{ fontSize: 14, fontWeight: 700, color: '#22c55e' }}>₨ {p.tt}</div>
+                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
+                                <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
+                                <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
                               </div>
                             )}
                           </div>
@@ -431,63 +432,72 @@ export default function PartyManager() {
         </>
       )}
 
-      {/* ─── History Modal — Timeline ─── */}
-      {showHistory && (
+      {/* ─── History Modal — Table Style ─── */}
+      {showHistory && (() => {
+        let filtered = historyData;
+        if (historyFilterCity) filtered = filtered.filter(h => (h.partyCity || '').toLowerCase().includes(historyFilterCity.toLowerCase()));
+        if (historyFilterParty) filtered = filtered.filter(h => (h.partyName || '').toLowerCase().includes(historyFilterParty.toLowerCase()));
+        const paginatedHistory = filtered.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
+        const historyTotalPages = Math.ceil(filtered.length / historyPageSize);
+        return (
         <div className="modal-overlay" onClick={() => setShowHistory(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 550, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 1050, maxHeight: '85vh', overflow: 'auto', padding: '28px 32px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={18} /> Party History
+                <History size={18} /> Party History ({filtered.length}{filtered.length !== historyData.length ? ` / ${historyData.length}` : ''})
               </h3>
               <button className="btn-secondary btn-sm" onClick={() => setShowHistory(false)}><X size={14} /></button>
             </div>
-            {historyData.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
-                <p>No history yet.</p>
-              </div>
-            ) : (
-              <div style={{ position: 'relative', paddingLeft: 24 }}>
-                <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
-                {historyData.map((h, i) => (
-                  <div key={h.id} style={{ position: 'relative', marginBottom: i < historyData.length - 1 ? 20 : 0 }}>
-                    <div style={{
-                      position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%',
-                      background: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                      border: '2px solid var(--bg-card)',
-                    }} />
-                    <div style={{ padding: '12px 16px', borderRadius: 10, background: 'rgba(0,0,0,0.08)', border: '1px solid var(--border)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <span style={{
-                          padding: '2px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                          background: h.action === 'CREATE' ? 'rgba(34,197,94,0.12)' : h.action === 'UPDATE' ? 'rgba(99,102,241,0.12)' : 'rgba(239,68,68,0.12)',
-                          color: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                        }}>
-                          {h.action}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={10} /> {timeAgo(h.createdAt)}
-                        </span>
-                      </div>
-                      <div style={{ marginBottom: 4 }}>
-                        {(h.details || '').split(' | ').map((part, j) => (
-                          <span key={j} style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{part}</span>
-                        ))}
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <User size={10} /> {h.performedBy}
-                        </span>
-                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(h.createdAt).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              <select className="form-select" value={historyFilterCity} onChange={e => { setHistoryFilterCity(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                <option value="">All Cities</option>
+                {[...new Set(historyData.map(h => h.partyCity).filter(Boolean))].map(name => (
+                  <option key={name} value={name}>{name}</option>
                 ))}
-              </div>
+              </select>
+              <select className="form-select" value={historyFilterParty} onChange={e => { setHistoryFilterParty(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                <option value="">All Parties</option>
+                {[...new Set(historyData.map(h => h.partyName).filter(Boolean))].map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+              {(historyFilterCity || historyFilterParty) && <button className="btn-secondary btn-sm" onClick={() => { setHistoryFilterCity(''); setHistoryFilterParty(''); setHistoryPage(1); }} style={{ fontSize: 11 }}>Clear</button>}
+            </div>
+            {filtered.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}><p>No history found.</p></div>
+            ) : (
+              <>
+                <div className="table-wrapper">
+                  <table>
+                    <thead><tr><th>Date</th><th>Party</th><th>City</th><th>Item</th><th>Action</th><th>Details</th><th>By</th></tr></thead>
+                    <tbody>
+                      {paginatedHistory.map(h => (
+                        <tr key={h.id}>
+                          <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(h.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(h.createdAt).toLocaleTimeString()}</span></td>
+                          <td style={{ fontWeight: 600 }}>{h.partyName || ''}</td>
+                          <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: 'rgba(14,165,233,0.1)', color: '#0ea5e9' }}>{h.partyCity || ''}</span></td>
+                          <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{h.partyItem || ''}</td>
+                          <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: h.action === 'CREATE' ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)', color: h.action === 'CREATE' ? '#22c55e' : '#6366f1' }}>{h.action}</span></td>
+                          <td style={{ fontSize: 13 }}>{(h.details || '').split(' | ').map((p, j) => <div key={j} style={{ lineHeight: 1.6 }}>{p}</div>)}</td>
+                          <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{h.performedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {historyTotalPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+                    <button className="btn-secondary btn-sm" disabled={historyPage <= 1} onClick={() => setHistoryPage(p => p - 1)}>Prev</button>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>{historyPage} / {historyTotalPages}</span>
+                    <button className="btn-secondary btn-sm" disabled={historyPage >= historyTotalPages} onClick={() => setHistoryPage(p => p + 1)}>Next</button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
     </>
   );
 }

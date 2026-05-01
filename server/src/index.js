@@ -29,6 +29,7 @@ app.use('/api/cash', require('./routes/cash'));
 app.use('/api/backup', require('./routes/backup'));
 app.use('/api/print', require('./routes/print'));
 app.use('/api/settings', require('./routes/settings'));
+app.use('/api/expenses', require('./routes/expenses'));
 const { router: auditRouter } = require('./routes/audit');
 app.use('/api/audit', auditRouter);
 

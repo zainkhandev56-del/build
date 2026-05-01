@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { itemsAPI, subItemsAPI } from '../../services/api';
-import { Save, Plus, Search, X, History, Layers, Package, Clock, User } from 'lucide-react';
+import { Save, Plus, Search, X, History, Layers, Package, Clock, User, ArrowUpDown, Pencil } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function ItemManager() {
@@ -8,17 +8,23 @@ export default function ItemManager() {
   const [formData, setFormData] = useState({ name: '', chargeBy: 'QTY' });
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('name-asc');
   const [editingId, setEditingId] = useState(null);
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const historyPageSize = 10;
+  const [historyFilterItem, setHistoryFilterItem] = useState('');
 
   // Sub-items modal
   const [subItemModal, setSubItemModal] = useState(null);
   const [subItems, setSubItems] = useState([]);
   const [newSubItemName, setNewSubItemName] = useState('');
   const [savingSubItem, setSavingSubItem] = useState(false);
+  const [editingSubItemId, setEditingSubItemId] = useState(null);
+  const [editingSubItemName, setEditingSubItemName] = useState('');
 
   useEffect(() => { loadData(); }, []);
 
@@ -31,9 +37,32 @@ export default function ItemManager() {
     }
   }
 
-  const filteredData = searchQuery.trim()
-    ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
-    : data;
+  const filteredData = (() => {
+    let result = searchQuery.trim()
+      ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
+      : [...data];
+
+    result.sort((a, b) => {
+      switch (sortBy) {
+        case 'name-asc':
+          return a.name.localeCompare(b.name);
+        case 'name-desc':
+          return b.name.localeCompare(a.name);
+        case 'status':
+          return (b.isActive === false ? 0 : 1) - (a.isActive === false ? 0 : 1);
+        case 'newest':
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        case 'oldest':
+          return new Date(a.createdAt) - new Date(b.createdAt);
+        case 'most-subitems':
+          return ((b.subItems || []).filter(s => s.isActive).length) - ((a.subItems || []).filter(s => s.isActive).length);
+        default:
+          return 0;
+      }
+    });
+
+    return result;
+  })();
 
   async function handleAdd() {
     if (!formData.name.trim()) { toast.error('Please enter Item name'); return; }
@@ -73,6 +102,7 @@ export default function ItemManager() {
   async function openSubItemModal(item) {
     setSubItemModal({ itemId: item.id, itemName: item.name });
     setNewSubItemName('');
+    setEditingSubItemId(null);
     try {
       const res = await subItemsAPI.list({ itemId: item.id });
       setSubItems(res.data.data || []);
@@ -101,6 +131,22 @@ export default function ItemManager() {
       setSubItems(res.data.data || []);
       loadData();
     } catch { toast.error('Failed to update sub-item.'); }
+  }
+
+  async function handleUpdateSubItem(subItem) {
+    if (!editingSubItemName.trim()) { toast.error('Please enter sub-item name'); return; }
+    if (editingSubItemName.trim() === subItem.name) { setEditingSubItemId(null); return; }
+    setSavingSubItem(true);
+    try {
+      await subItemsAPI.update(subItem.id, { name: editingSubItemName.trim() });
+      toast.success('Sub-item updated!');
+      setEditingSubItemId(null);
+      const res = await subItemsAPI.list({ itemId: subItemModal.itemId });
+      setSubItems(res.data.data || []);
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to update sub-item.');
+    } finally { setSavingSubItem(false); }
   }
 
   function handleEditClick(d) {
@@ -176,6 +222,18 @@ export default function ItemManager() {
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
+          <div style={{ position: 'relative', width: 170 }}>
+            <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
+              style={{ paddingLeft: 32, fontSize: 13, height: 36, appearance: 'auto' }}>
+              <option value="name-asc">Name A→Z</option>
+              <option value="name-desc">Name Z→A</option>
+              <option value="status">Active First</option>
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="most-subitems">Most Sub-Items</option>
+            </select>
+          </div>
           <div style={{ position: 'relative', width: 220 }}>
             <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
             <input className="form-input" placeholder="Search..." style={{ paddingLeft: 32, fontSize: 13 }}
@@ -276,59 +334,63 @@ export default function ItemManager() {
         </div>
       )}
 
-      {/* ─── History Modal — Timeline Style ─── */}
-      {showHistory && (
+      {/* ─── History Modal — Table Style ─── */}
+      {showHistory && (() => {
+        const filtered = historyFilterItem ? historyData.filter(h => (h.itemName || '').toLowerCase().includes(historyFilterItem.toLowerCase())) : historyData;
+        const paginatedHistory = filtered.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
+        const historyTotalPages = Math.ceil(filtered.length / historyPageSize);
+        return (
         <div className="modal-overlay" onClick={() => setShowHistory(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 550, maxHeight: '80vh', overflow: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 850, maxHeight: '85vh', overflow: 'auto', padding: '28px 32px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={18} /> Item History
+                <History size={18} /> Item History ({filtered.length}{filtered.length !== historyData.length ? ` / ${historyData.length}` : ''})
               </h3>
               <button className="btn-secondary btn-sm" onClick={() => setShowHistory(false)}><X size={14} /></button>
             </div>
-            {historyData.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                <Clock size={32} style={{ opacity: 0.2, marginBottom: 8 }} />
-                <p>No history yet.</p>
-              </div>
-            ) : (
-              <div style={{ position: 'relative', paddingLeft: 24 }}>
-                <div style={{ position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, background: 'var(--border)' }} />
-                {historyData.map((h, i) => (
-                  <div key={h.id} style={{ position: 'relative', marginBottom: i < historyData.length - 1 ? 20 : 0 }}>
-                    <div style={{
-                      position: 'absolute', left: -20, top: 4, width: 12, height: 12, borderRadius: '50%',
-                      background: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                      border: '2px solid var(--bg-card)',
-                    }} />
-                    <div style={{ padding: '12px 16px', borderRadius: 10, background: 'rgba(0,0,0,0.08)', border: '1px solid var(--border)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <span style={{
-                          padding: '2px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                          background: h.action === 'CREATE' ? 'rgba(34,197,94,0.12)' : h.action === 'UPDATE' ? 'rgba(99,102,241,0.12)' : 'rgba(239,68,68,0.12)',
-                          color: h.action === 'CREATE' ? '#22c55e' : h.action === 'UPDATE' ? '#6366f1' : '#ef4444',
-                        }}>
-                          {h.action}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={10} /> {timeAgo(h.createdAt)}
-                        </span>
-                      </div>
-                      <div style={{ marginBottom: 4 }}>{formatHistoryDetails(h.details)}</div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <User size={10} /> {h.performedBy}
-                        </span>
-                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(h.createdAt).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              <select className="form-select" value={historyFilterItem} onChange={e => { setHistoryFilterItem(e.target.value); setHistoryPage(1); }} style={{ flex: 1, fontSize: 12 }}>
+                <option value="">All Items</option>
+                {[...new Set(historyData.map(h => h.itemName).filter(Boolean))].map(name => (
+                  <option key={name} value={name}>{name}</option>
                 ))}
-              </div>
+              </select>
+              {historyFilterItem && <button className="btn-secondary btn-sm" onClick={() => { setHistoryFilterItem(''); setHistoryPage(1); }} style={{ fontSize: 11 }}>Clear</button>}
+            </div>
+            {filtered.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}><p>No history found.</p></div>
+            ) : (
+              <>
+                <div className="table-wrapper">
+                  <table>
+                    <thead><tr><th>Date</th><th>Name</th><th>Type</th><th>Action</th><th>Details</th><th>By</th></tr></thead>
+                    <tbody>
+                      {paginatedHistory.map(h => (
+                        <tr key={h.id}>
+                          <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(h.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(h.createdAt).toLocaleTimeString()}</span></td>
+                          <td style={{ fontWeight: 600 }}>{h.itemName || ''}{h.parentItem ? <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>({h.parentItem})</span> : ''}</td>
+                          <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: h.entity === 'SUB_ITEM' ? 'rgba(168,85,247,0.1)' : 'rgba(99,102,241,0.1)', color: h.entity === 'SUB_ITEM' ? '#a855f7' : '#6366f1' }}>{h.entity === 'SUB_ITEM' ? 'Sub Item' : 'Item'}</span></td>
+                          <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: h.action === 'CREATE' ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)', color: h.action === 'CREATE' ? '#22c55e' : '#6366f1' }}>{h.action}</span></td>
+                          <td style={{ fontSize: 13 }}>{(h.details || '').split(' | ').map((p, j) => <div key={j} style={{ lineHeight: 1.6 }}>{p}</div>)}</td>
+                          <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{h.performedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {historyTotalPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+                    <button className="btn-secondary btn-sm" disabled={historyPage <= 1} onClick={() => setHistoryPage(p => p - 1)}>Prev</button>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>{historyPage} / {historyTotalPages}</span>
+                    <button className="btn-secondary btn-sm" disabled={historyPage >= historyTotalPages} onClick={() => setHistoryPage(p => p + 1)}>Next</button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ─── Sub Items Modal ─── */}
       {subItemModal && (
@@ -360,6 +422,7 @@ export default function ItemManager() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {subItems.map((s, idx) => {
                   const colorScheme = subItemColors[idx % subItemColors.length];
+                  const isEditing = editingSubItemId === s.id;
                   return (
                     <div key={s.id} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -368,20 +431,48 @@ export default function ItemManager() {
                       border: `1px solid ${s.isActive ? colorScheme.border : 'var(--border)'}`,
                       opacity: s.isActive ? 1 : 0.5,
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.isActive ? colorScheme.color : 'var(--text-muted)' }} />
-                        <span style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.isActive ? colorScheme.color : 'var(--text-muted)', flexShrink: 0 }} />
+                        {isEditing ? (
+                          <div style={{ display: 'flex', gap: 6, flex: 1 }}>
+                            <input className="form-input" value={editingSubItemName}
+                              onChange={e => setEditingSubItemName(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') handleUpdateSubItem(s); if (e.key === 'Escape') setEditingSubItemId(null); }}
+                              autoFocus style={{ fontSize: 13, padding: '4px 10px', flex: 1 }} />
+                            <button className="btn-primary" onClick={() => handleUpdateSubItem(s)} disabled={savingSubItem}
+                              style={{ padding: '4px 12px', fontSize: 12 }}>
+                              <Save size={12} />
+                            </button>
+                            <button className="btn-secondary btn-sm" onClick={() => setEditingSubItemId(null)}
+                              style={{ padding: '4px 8px' }}>
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</span>
+                        )}
                       </div>
-                      <button
-                        onClick={() => handleToggleSubItem(s)}
-                        style={{
-                          cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
-                          background: s.isActive ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
-                          color: s.isActive ? '#22c55e' : '#ef4444',
-                        }}
-                      >
-                        {s.isActive ? 'Active' : 'Deactive'}
-                      </button>
+                      {!isEditing && (
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {s.isActive && (
+                            <button className="btn-secondary btn-sm"
+                              onClick={() => { setEditingSubItemId(s.id); setEditingSubItemName(s.name); }}
+                              style={{ padding: '5px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <Pencil size={11} /> Edit
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleToggleSubItem(s)}
+                            style={{
+                              cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                              background: s.isActive ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                              color: s.isActive ? '#22c55e' : '#ef4444',
+                            }}
+                          >
+                            {s.isActive ? 'Active' : 'Deactive'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

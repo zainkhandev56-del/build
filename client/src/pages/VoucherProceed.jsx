@@ -13,7 +13,6 @@ export default function VoucherProceed() {
   async function loadData() {
     setLoading(true);
     try {
-      // Get today's CLOSED vouchers that haven't been day-closed yet
       const today = new Date().toISOString().split('T')[0];
       const res = await vouchersAPI.list({ status: 'CLOSED', dayCloseStatus: 'pending', dateFrom: today, dateTo: today, limit: 100 });
       setVouchers(res.data.data || []);
@@ -28,14 +27,13 @@ export default function VoucherProceed() {
       if (!g[v.vehicleNumber]) {
         g[v.vehicleNumber] = {
           vehicleNumber: v.vehicleNumber, driverName: v.driverName, vouchers: [],
-          totalRent: 0, totalLabor: 0, totalCommission: 0, totalTt: 0, totalBiltyCharges: 0,
+          totalLabor: 0, totalCommission: 0, totalTt: 0, totalBiltyCharges: 0,
           totalAdvance: 0, grandTotal: 0, biltyCount: 0,
-          totalDeliveryCharges: 0, totalVehicleRent: 0,
+          totalDeliveryCharges: 0,
         };
       }
       const grp = g[v.vehicleNumber];
       grp.vouchers.push(v);
-      grp.totalRent += v.totalRent || 0;
       grp.totalLabor += v.totalLabor || 0;
       grp.totalCommission += v.totalCommission || 0;
       grp.totalTt += v.totalTt || 0;
@@ -44,7 +42,6 @@ export default function VoucherProceed() {
       grp.grandTotal += v.grandTotal || 0;
       grp.biltyCount += (v.bilties || []).length;
       grp.totalDeliveryCharges += v.deliveryCharges || 0;
-      grp.totalVehicleRent += v.vehicleRent || 0;
     });
     return Object.values(g);
   }, [vouchers]);
@@ -84,15 +81,15 @@ export default function VoucherProceed() {
                 </div>
               </div>
 
-              {/* Summary */}
+              {/* Summary — removed total rent & total vehicle rent, added delivery */}
               <div style={{ padding: '10px 18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8 }}>
                 {[
-                  { label: 'Rent', value: g.totalRent },
                   { label: 'Labor', value: g.totalLabor },
-                  { label: 'Comm.', value: g.totalCommission },
+                  { label: 'Comm.', value: g.totalCommission, color: '#f87171' },
                   { label: 'TT', value: g.totalTt },
                   { label: 'B.Chg', value: g.totalBiltyCharges },
                   { label: 'Advance', value: g.totalAdvance, color: '#22c55e' },
+                  { label: 'Delivery', value: g.totalDeliveryCharges, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} style={{ padding: '6px', background: 'rgba(0,0,0,0.06)', borderRadius: 6, textAlign: 'center' }}>
                     <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{s.label}</div>
@@ -109,10 +106,17 @@ export default function VoucherProceed() {
                       <span style={{ fontWeight: 600 }}>#{v.id}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{v.city?.name}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(v.bilties || []).length} bilties</span>
+                      {(v.deliveryCharges || 0) > 0 && (
+                        <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: 'rgba(245,158,11,0.1)', color: '#f59e0b', fontWeight: 600 }}>
+                          Del: ₨{v.deliveryCharges}
+                        </span>
+                      )}
                     </div>
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <span style={{ fontWeight: 700, color: 'var(--primary)' }}>₨ {(v.grandTotal || 0).toLocaleString()}</span>
-                      <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm"><Eye size={13} /></Link>
+                      <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Eye size={13} /> View
+                      </Link>
                     </div>
                   </div>
                 ))}

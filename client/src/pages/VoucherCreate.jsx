@@ -239,9 +239,17 @@ export default function VoucherCreate() {
     setBiltyForm(f => ({ ...f, isPaid: !f.isPaid }));
   }
 
-  // Filter sender/receiver in datalists
-  const senderParties = useMemo(() => parties.filter(p => p.cityId === session?.cityId && p.partyType === 'SENDER'), [parties, session?.cityId]);
-  const receiverParties = useMemo(() => parties.filter(p => p.cityId === session?.cityId && p.partyType === 'RECEIVER'), [parties, session?.cityId]);
+  // Filter sender/receiver in datalists — filter by selected item if available
+  const senderParties = useMemo(() => {
+    let list = parties.filter(p => p.cityId === session?.cityId && p.partyType === 'SENDER');
+    if (selectedItemObj) list = list.filter(p => p.itemId === selectedItemObj.id || !p.itemId);
+    return list;
+  }, [parties, session?.cityId, selectedItemObj]);
+  const receiverParties = useMemo(() => {
+    let list = parties.filter(p => p.cityId === session?.cityId && p.partyType === 'RECEIVER');
+    if (selectedItemObj) list = list.filter(p => p.itemId === selectedItemObj.id || !p.itemId);
+    return list;
+  }, [parties, session?.cityId, selectedItemObj]);
 
   // Sort and group bilties
   const sortedBilties = useMemo(() => {
@@ -340,35 +348,22 @@ export default function VoucherCreate() {
             </div>
 
             <form onSubmit={handleAddBilty} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {/* Row 1: Number → Item → Sub Item → Sender → Receiver → Qty */}
               <div className="form-row">
                 <div className="form-group">
                   <label className="form-label">Bilty #</label>
-                  <input className="form-input" value={biltyForm.biltyNumber} onChange={e => setBiltyForm(f => ({...f, biltyNumber: e.target.value}))} required />
-                </div>
-                <div className="form-group" style={{ flex: 1.5 }}>
-                  <label className="form-label">Receiver</label>
-                  <input className="form-input" list="receiver-opts" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} placeholder="Receiver party..." required />
-                  <datalist id="receiver-opts">
-                    {receiverParties.map(p => <option key={p.id} value={p.name} />)}
-                  </datalist>
-                </div>
-                <div className="form-group" style={{ flex: 1.5 }}>
-                  <label className="form-label">Sender</label>
-                  <input className="form-input" list="sender-opts" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} placeholder="Sender (optional)..." />
-                  <datalist id="sender-opts">
-                    {senderParties.map(p => <option key={p.id} value={p.name} />)}
-                  </datalist>
+                  <input className="form-input" value={biltyForm.biltyNumber} onChange={e => setBiltyForm(f => ({...f, biltyNumber: e.target.value}))} autoFocus required />
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Item</label>
-                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value, subItemId: ''}))} placeholder="Select item..." required />
+                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value, subItemId: '', partyName: '', senderName: ''}))} placeholder="Select item..." required />
                   <datalist id="item-opts">
                     {items.map(i => <option key={i.id} value={i.name} />)}
                   </datalist>
                 </div>
                 {/* Sub-item dropdown — only when item has sub-items */}
                 {availableSubItems.length > 0 && (
-                  <div className="form-group" style={{ flex: 1 }}>
+                  <div className="form-group">
                     <label className="form-label">Sub Item</label>
                     <select className="form-select" value={biltyForm.subItemId} onChange={e => setBiltyForm(f => ({...f, subItemId: e.target.value}))}>
                       <option value="">Select...</option>
@@ -376,13 +371,28 @@ export default function VoucherCreate() {
                     </select>
                   </div>
                 )}
-              </div>
-
-              <div className="form-row">
+                <div className="form-group" style={{ flex: 1.5 }}>
+                  <label className="form-label">Sender</label>
+                  <input className="form-input" list="sender-opts" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} placeholder={selectedItemObj ? 'Sender...' : 'Select item first'} disabled={!selectedItemObj} />
+                  <datalist id="sender-opts">
+                    {senderParties.map(p => <option key={p.id} value={p.name} />)}
+                  </datalist>
+                </div>
+                <div className="form-group" style={{ flex: 1.5 }}>
+                  <label className="form-label">Receiver</label>
+                  <input className="form-input" list="receiver-opts" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} placeholder={selectedItemObj ? 'Receiver...' : 'Select item first'} disabled={!selectedItemObj} required />
+                  <datalist id="receiver-opts">
+                    {receiverParties.map(p => <option key={p.id} value={p.name} />)}
+                  </datalist>
+                </div>
                 <div className="form-group">
                   <label className="form-label">{qtyLabel}</label>
                   <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
+              </div>
+
+              {/* Row 2: Rent → Labor → BB → TT → Advance → Commission → Sub City → Add */}
+              <div className="form-row">
                 <div className="form-group">
                   <label className="form-label">Rent</label>
                   <input className="form-input" type="number" min="0" value={biltyForm.rent} onChange={e => setBiltyForm(f => ({...f, rent: e.target.value}))} onFocus={e => e.target.select()} />
@@ -392,27 +402,24 @@ export default function VoucherCreate() {
                   <input className="form-input" type="number" min="0" value={biltyForm.labor} onChange={e => setBiltyForm(f => ({...f, labor: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Sub-City</label>
-                  <input className="form-input" value={biltyForm.subCity} onChange={e => setBiltyForm(f => ({...f, subCity: e.target.value}))} placeholder="e.g. 128 GB" />
-                </div>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Bilty Charges *</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.biltyCharges} onChange={e => setBiltyForm(f => ({...f, biltyCharges: e.target.value}))} onFocus={e => e.target.select()} placeholder="Required" />
+                  <label className="form-label">BB *</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.biltyCharges} onChange={e => setBiltyForm(f => ({...f, biltyCharges: e.target.value}))} onFocus={e => e.target.select()} placeholder="Req" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">TT</label>
                   <input className="form-input" type="number" min="0" value={biltyForm.tt} onChange={e => setBiltyForm(f => ({...f, tt: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
+                  <label className="form-label">Advance (+)</label>
+                  <input className="form-input" type="number" min="0" value={biltyForm.advance} onChange={e => setBiltyForm(f => ({...f, advance: e.target.value}))} onFocus={e => e.target.select()} />
+                </div>
+                <div className="form-group">
                   <label className="form-label">Commission</label>
                   <input className="form-input" type="number" min="0" value={biltyForm.commission} onChange={e => setBiltyForm(f => ({...f, commission: e.target.value}))} onFocus={e => e.target.select()} />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Advance (+)</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.advance} onChange={e => setBiltyForm(f => ({...f, advance: e.target.value}))} onFocus={e => e.target.select()} />
+                  <label className="form-label">Sub-City</label>
+                  <input className="form-input" value={biltyForm.subCity} onChange={e => setBiltyForm(f => ({...f, subCity: e.target.value}))} placeholder="Optional" />
                 </div>
                 <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
                   <button type="submit" className="btn-primary" disabled={saving} style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: 6, height: 42 }}>

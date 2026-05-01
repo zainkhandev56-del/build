@@ -175,7 +175,9 @@ exports.Prisma.GeneralRateScalarFieldEnum = {
   cityId: 'cityId',
   itemId: 'itemId',
   rentRate: 'rentRate',
-  laborRate: 'laborRate'
+  laborRate: 'laborRate',
+  biltyCharges: 'biltyCharges',
+  tt: 'tt'
 };
 
 exports.Prisma.RateHistoryScalarFieldEnum = {
@@ -273,6 +275,16 @@ exports.Prisma.AuditLogScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.ExpenseScalarFieldEnum = {
+  id: 'id',
+  description: 'description',
+  amount: 'amount',
+  icon: 'icon',
+  category: 'category',
+  expenseDate: 'expenseDate',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -297,7 +309,8 @@ exports.Prisma.ModelName = {
   CashRecovery: 'CashRecovery',
   CashPayment: 'CashPayment',
   BackupLog: 'BackupLog',
-  AuditLog: 'AuditLog'
+  AuditLog: 'AuditLog',
+  Expense: 'Expense'
 };
 
 /**
