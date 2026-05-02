@@ -152,16 +152,53 @@ router.get('/voucher/:id', async (req, res, next) => {
       </html>
     `;
 
-    // 3. Launch Puppeteer
-    const executablePath = puppeteer.executablePath().replace('app.asar', 'app.asar.unpacked');
-    const browser = await puppeteer.launch({ 
+    // 3. Launch Puppeteer — find Chrome executable
+    const fs = require('fs');
+    const path = require('path');
+    function findChrome() {
+      // Try puppeteer's bundled chrome first (with asar fix)
+      try {
+        const pp = puppeteer.executablePath().replace('app.asar', 'app.asar.unpacked');
+        if (fs.existsSync(pp)) return pp;
+      } catch {}
+      // Common Windows Chrome paths
+      const winPaths = [
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Chromium', 'Application', 'chrome.exe'),
+        // Edge as fallback
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      ].filter(Boolean);
+      for (const p of winPaths) {
+        if (fs.existsSync(p)) return p;
+      }
+      // macOS paths
+      const macPaths = [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      ];
+      for (const p of macPaths) {
+        if (fs.existsSync(p)) return p;
+      }
+      // Linux
+      const linuxPaths = ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'];
+      for (const p of linuxPaths) {
+        if (fs.existsSync(p)) return p;
+      }
+      return null;
+    }
+    const executablePath = findChrome();
+    const launchOptions = {
       headless: 'new',
-      executablePath,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'] 
-    });
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+    };
+    if (executablePath) launchOptions.executablePath = executablePath;
+    const browser = await puppeteer.launch(launchOptions);
     const page = await browser.newPage();
     
-    await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
+    await page.setContent(htmlContent, { waitUntil: 'domcontentloaded', timeout: 15000 });
 
     // Convert Uint8Array to Node Buffer so Express doesn't JSON serialize it!
     const rawPdf = await page.pdf({
