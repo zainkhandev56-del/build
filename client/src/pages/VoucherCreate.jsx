@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { vouchersAPI, biltiesAPI, citiesAPI, itemsAPI, partiesAPI, ratesAPI } from '../services/api';
-import { Plus, ArrowRight, Edit, Gift, Trash2, Wallet } from 'lucide-react';
+import { Plus, ArrowRight, Edit, Gift, Trash2, Wallet, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function VoucherCreate() {
@@ -35,7 +35,7 @@ export default function VoucherCreate() {
   const [selectedSubItems, setSelectedSubItems] = useState([]); // [{subItemId, quantity}]
 
   // Sort bilties
-  const [sortBy, setSortBy] = useState('default'); // default, subCity, party
+  const [sortBy, setSortBy] = useState('default'); // default, subCity, party, rentDesc, rentAsc, netDesc
 
   useEffect(() => {
     Promise.all([
@@ -256,6 +256,12 @@ export default function VoucherCreate() {
     const list = [...sessionBilties].filter(b => b.status !== 'CANCELLED');
     if (sortBy === 'subCity') list.sort((a, b) => (a.subCity || '').localeCompare(b.subCity || ''));
     else if (sortBy === 'party') list.sort((a, b) => (a.party?.name || '').localeCompare(b.party?.name || ''));
+    else if (sortBy === 'rentDesc') list.sort((a, b) => (b.rent || 0) - (a.rent || 0));
+    else if (sortBy === 'rentAsc') list.sort((a, b) => (a.rent || 0) - (b.rent || 0));
+    else if (sortBy === 'netDesc') {
+      const calcNet = x => (x.rent || 0) + (x.labor || 0) + (x.biltyCharges || 0) + (x.tt || 0) + (x.advance || 0);
+      list.sort((a, b) => calcNet(b) - calcNet(a));
+    }
     return list;
   }, [sessionBilties, sortBy]);
 
@@ -264,14 +270,40 @@ export default function VoucherCreate() {
     if (sortBy !== 'subCity') return [{ key: 'all', label: null, bilties: sortedBilties }];
     const groups = {};
     sortedBilties.forEach(b => {
-      const key = b.subCity || '—';
+      const key = b.subCity || '__none__';
       if (!groups[key]) groups[key] = [];
       groups[key].push(b);
     });
-    return Object.entries(groups).map(([key, bilties]) => ({ key, label: key, bilties }));
+    // Sort so that "no sub-city" group comes last
+    const entries = Object.entries(groups);
+    entries.sort((a, b) => {
+      if (a[0] === '__none__') return 1;
+      if (b[0] === '__none__') return -1;
+      return a[0].localeCompare(b[0]);
+    });
+    return entries.map(([key, bilties]) => ({ key, label: key === '__none__' ? 'No Sub-City' : key, bilties }));
   }, [sortedBilties, sortBy]);
 
+  // Avg rent & labor across non-cancelled bilties
+  const avgStats = useMemo(() => {
+    if (sortedBilties.length === 0) return { avgRent: 0, avgLabor: 0 };
+    const totalRent = sortedBilties.reduce((sum, b) => sum + (b.rent || 0), 0);
+    const totalLabor = sortedBilties.reduce((sum, b) => sum + (b.labor || 0), 0);
+    return {
+      avgRent: Math.round(totalRent / sortedBilties.length),
+      avgLabor: Math.round(totalLabor / sortedBilties.length),
+    };
+  }, [sortedBilties]);
+
   const qtyLabel = selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity';
+
+  // Helper: check if bilty party has specific rate (rent > 0 on party record)
+  function getPartyRateType(b) {
+    const partyId = b.partyId || b.party?.id;
+    if (!partyId) return 'G';
+    const partyMatch = parties.find(p => p.id === partyId);
+    return (partyMatch && partyMatch.rent > 0) ? 'S' : 'G';
+  }
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -434,11 +466,14 @@ export default function VoucherCreate() {
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ fontSize: 15, margin: 0 }}>Bilties ({sortedBilties.length})</h3>
-              <div style={{ display: 'flex', gap: 0, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', gap: 0, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
                 {[
                   { v: 'default', l: 'Default' },
                   { v: 'subCity', l: 'By Sub-City' },
                   { v: 'party', l: 'By Party' },
+                  { v: 'rentDesc', l: 'Rent High\u2192Low' },
+                  { v: 'rentAsc', l: 'Rent Low\u2192High' },
+                  { v: 'netDesc', l: 'Net High\u2192Low' },
                 ].map(s => (
                   <button key={s.v} onClick={() => setSortBy(s.v)}
                     style={{ padding: '4px 10px', border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 600,
@@ -449,6 +484,18 @@ export default function VoucherCreate() {
               </div>
             </div>
 
+            {/* Avg stats badges */}
+            {sortedBilties.length > 0 && (
+              <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 6, background: 'rgba(99,102,241,0.08)', color: '#6366f1' }}>
+                  Avg Rent: ₨ {avgStats.avgRent.toLocaleString()}
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 6, background: 'rgba(245,158,11,0.08)', color: '#f59e0b' }}>
+                  Avg Labor: ₨ {avgStats.avgLabor.toLocaleString()}
+                </span>
+              </div>
+            )}
+
             {sortedBilties.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>No bilties added yet.</div>
             ) : (
@@ -456,14 +503,14 @@ export default function VoucherCreate() {
                 {groupedBilties.map(group => (
                   <div key={group.key}>
                     {group.label && (
-                      <div style={{ padding: '6px 12px', marginBottom: 6, borderRadius: 6, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                        {group.label === '—' ? 'No Sub-City' : group.label}
-                        <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-muted)' }}>({group.bilties.length})</span>
+                      <div style={{ padding: '8px 14px', marginBottom: 6, borderRadius: 8, background: group.label === 'No Sub-City' ? 'rgba(107,114,128,0.1)' : 'rgba(99,102,241,0.1)', fontSize: 13, fontWeight: 700, color: group.label === 'No Sub-City' ? '#6b7280' : '#6366f1', borderLeft: `4px solid ${group.label === 'No Sub-City' ? '#9ca3af' : '#6366f1'}` }}>
+                        {group.label}
+                        <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-muted)', fontSize: 12 }}>({group.bilties.length} bilties)</span>
                       </div>
                     )}
                     {group.bilties.map(b => {
                       const bNet = (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0);
-                      const nature = b.senderName ? 'S' : 'R';
+                      const rateType = getPartyRateType(b);
                       return (
                         <div key={b.id} style={{
                           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -471,25 +518,45 @@ export default function VoucherCreate() {
                           background: editingBiltyId === b.id ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
                           opacity: b.isFree ? 0.5 : 1,
                         }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
+                            {/* Bilty number */}
                             <span style={{ fontWeight: 700, fontSize: 14, minWidth: 40 }}>{b.biltyNumber}</span>
-                            {/* Nature badge */}
+                            {/* Free / Paid / TT icons */}
+                            {b.isFree && (
+                              <span title="Free" style={{ display: 'inline-flex', alignItems: 'center', padding: '1px 5px', borderRadius: 4, background: 'rgba(147,51,234,0.1)', color: '#9333ea' }}>
+                                <Gift size={12} />
+                              </span>
+                            )}
+                            {b.isPaid && (
+                              <span title="Paid" style={{ display: 'inline-flex', alignItems: 'center', padding: '1px 5px', borderRadius: 4, background: 'rgba(34,197,94,0.1)', color: '#22c55e' }}>
+                                <Wallet size={12} />
+                              </span>
+                            )}
+                            {b.tt > 0 && (
+                              <span title={`TT: ${b.tt}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: '1px 5px', borderRadius: 4, background: 'rgba(34,197,94,0.1)', color: '#22c55e', fontSize: 10, fontWeight: 600 }}>
+                                <Zap size={11} /> {b.tt}
+                              </span>
+                            )}
+                            {/* General / Specific rate badge */}
                             <span style={{ padding: '1px 6px', borderRadius: 3, fontSize: 10, fontWeight: 700,
-                              background: nature === 'S' ? 'rgba(99,102,241,0.1)' : 'rgba(245,158,11,0.1)',
-                              color: nature === 'S' ? '#6366f1' : '#f59e0b',
-                            }}>{nature}</span>
-                            <span style={{ fontSize: 13 }}>{b.party?.name}</span>
+                              background: rateType === 'S' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)',
+                              color: rateType === 'S' ? '#f59e0b' : '#6366f1',
+                            }}>{rateType}</span>
+                            {/* Party & item info */}
+                            <span style={{ fontSize: 13, fontWeight: 500 }}>{b.party?.name}</span>
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.item?.name}</span>
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>x{b.quantity}</span>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                            <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-                              {b.biltyCharges > 0 && <span>B:{b.biltyCharges}</span>}
-                              {b.tt > 0 && <span>TT:{b.tt}</span>}
-                              {b.advance > 0 && <span style={{ color: '#22c55e' }}>+{b.advance}</span>}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {/* Detailed value chips */}
+                            <div style={{ display: 'flex', gap: 6, fontSize: 11, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(99,102,241,0.08)', color: '#6366f1', fontWeight: 600 }}>R:{(b.rent || 0).toLocaleString()}</span>
+                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(245,158,11,0.08)', color: '#f59e0b', fontWeight: 600 }}>L:{(b.labor || 0).toLocaleString()}</span>
+                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(107,114,128,0.08)', color: '#6b7280', fontWeight: 600 }}>BB:{(b.biltyCharges || 0).toLocaleString()}</span>
+                              {b.advance > 0 && <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(34,197,94,0.08)', color: '#22c55e', fontWeight: 600 }}>+{(b.advance || 0).toLocaleString()}</span>}
                             </div>
                             {/* Net amount - large green */}
-                            <span style={{ fontSize: 16, fontWeight: 800, color: '#22c55e', minWidth: 80, textAlign: 'right' }}>
+                            <span style={{ fontSize: 15, fontWeight: 800, color: '#22c55e', minWidth: 80, textAlign: 'right' }}>
                               ₨{bNet.toLocaleString()}
                             </span>
                             <div style={{ display: 'flex', gap: 2 }}>

@@ -175,6 +175,21 @@ export default function PartyManager() {
           )}
         </div>
 
+        {/* Sender/Receiver Toggle — standalone row on top */}
+        <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', marginBottom: 12 }}>
+          {['RECEIVER', 'SENDER'].map(type => (
+            <button key={type} onClick={() => setFormData({ ...formData, partyType: type })}
+              style={{
+                flex: 1, padding: '10px 0', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 14,
+                background: formData.partyType === type ? 'var(--primary)' : 'transparent',
+                color: formData.partyType === type ? '#fff' : 'var(--text-muted)',
+                transition: 'all 0.2s',
+              }}>
+              {type.charAt(0) + type.slice(1).toLowerCase()}
+            </button>
+          ))}
+        </div>
+
         <div className="form-row">
           <div className="form-group">
             <label className="form-label">City</label>
@@ -187,22 +202,6 @@ export default function PartyManager() {
             <label className="form-label">Party Name</label>
             <input className="form-input" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })}
               placeholder="Party name" onKeyDown={e => e.key === 'Enter' && handleSave()} />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Type</label>
-            <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', height: 42 }}>
-              {['RECEIVER', 'SENDER'].map(type => (
-                <button key={type} onClick={() => setFormData({ ...formData, partyType: type })}
-                  style={{
-                    padding: '0 16px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13,
-                    background: formData.partyType === type ? 'var(--primary)' : 'transparent',
-                    color: formData.partyType === type ? '#fff' : 'var(--text-muted)',
-                    transition: 'all 0.2s',
-                  }}>
-                  {type.charAt(0) + type.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
           </div>
           <div className="form-group">
             <label className="form-label">Type of Item</label>
@@ -315,6 +314,9 @@ export default function PartyManager() {
                 <input className="form-input" placeholder="Search..." style={{ paddingLeft: 30, fontSize: 13 }}
                   value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
               </div>
+              <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4, height: 36, whiteSpace: 'nowrap' }}>
+                <History size={14} /> History
+              </button>
             </div>
           </div>
 

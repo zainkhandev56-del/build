@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { citiesAPI } from '../../services/api';
-import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin, ArrowUpDown } from 'lucide-react';
+import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function CityManager() {
@@ -8,7 +8,6 @@ export default function CityManager() {
   const [formData, setFormData] = useState({ name: '' });
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('name-asc');
   const [editingId, setEditingId] = useState(null);
 
   // History modal
@@ -32,31 +31,10 @@ export default function CityManager() {
     }
   }
 
-  // Filter cities by search, then sort
-  const filteredData = (() => {
-    let result = searchQuery.trim()
-      ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
-      : [...data];
-
-    result.sort((a, b) => {
-      switch (sortBy) {
-        case 'name-asc':
-          return a.name.localeCompare(b.name);
-        case 'name-desc':
-          return b.name.localeCompare(a.name);
-        case 'status':
-          return (b.isActive === false ? 0 : 1) - (a.isActive === false ? 0 : 1);
-        case 'newest':
-          return new Date(b.createdAt) - new Date(a.createdAt);
-        case 'oldest':
-          return new Date(a.createdAt) - new Date(b.createdAt);
-        default:
-          return 0;
-      }
-    });
-
-    return result;
-  })();
+  // Filter cities by search
+  const filteredData = searchQuery.trim()
+    ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    : data;
 
   async function handleAdd() {
     if (!formData.name.trim()) { toast.error('Please enter City name'); return; }
@@ -174,17 +152,6 @@ export default function CityManager() {
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
-          <div style={{ position: 'relative', width: 160 }}>
-            <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
-            <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
-              style={{ paddingLeft: 32, fontSize: 13, height: 36, appearance: 'auto' }}>
-              <option value="name-asc">Name A→Z</option>
-              <option value="name-desc">Name Z→A</option>
-              <option value="status">Active First</option>
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-            </select>
-          </div>
           <div style={{ position: 'relative', width: 220 }}>
             <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
             <input className="form-input" placeholder="Search..." style={{ paddingLeft: 32, fontSize: 13 }}

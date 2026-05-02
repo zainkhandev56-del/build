@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { vouchersAPI, biltiesAPI, partiesAPI } from '../services/api';
+import { vouchersAPI, biltiesAPI, partiesAPI, ratesAPI } from '../services/api';
 import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
 import { CheckCircle, XCircle, Printer, Edit, Trash2, ArrowUpDown, X, Zap, Gift, Wallet } from 'lucide-react';
@@ -35,13 +35,7 @@ export default function VoucherDetail({ isAdmin }) {
       setDeliveryCharges(v.deliveryCharges > 0 ? String(v.deliveryCharges) : '');
       setVehicleRent(v.vehicleRent > 0 ? String(v.vehicleRent) : '');
 
-      // Auto-fill delivery charges from city config if not yet set
-      if ((v.deliveryCharges === 0 || !v.deliveryCharges) && v.city?.deliveryChargePercent > 0) {
-        const percent = v.city.deliveryChargePercent;
-        const base = v.city.deliveryChargeType === 'RENT' ? (v.totalRent || 0) : (v.grandTotal || 0);
-        const autoValue = Math.round((base * percent) / 100);
-        if (autoValue > 0) setDeliveryCharges(String(autoValue));
-      }
+      // Don't auto-fill here — the useEffect with computedTotals handles auto-calculation
       setLoading(false);
     });
   }
@@ -114,9 +108,20 @@ export default function VoucherDetail({ isAdmin }) {
   }
   function handleFocus(e) { e.target.select(); }
 
-  function showPartyDetail(partyId) {
+  async function showPartyDetail(partyId) {
     const p = allParties.find(pp => pp.id === partyId);
-    if (p) setPartyDetail(p);
+    if (!p) return;
+    // If party has no specific rates, fetch general rate for display
+    if ((!p.rent || p.rent === 0) && (!p.labor || p.labor === 0) && p.itemId && voucher?.cityId) {
+      try {
+        const res = await ratesAPI.lookup(voucher.cityId, p.itemId);
+        setPartyDetail({ ...p, _generalRate: res.data });
+      } catch {
+        setPartyDetail(p);
+      }
+    } else {
+      setPartyDetail(p);
+    }
   }
 
   // ALL hooks must be before conditional returns
@@ -157,6 +162,47 @@ export default function VoucherDetail({ isAdmin }) {
   // Commission bilties
   const commissionBilties = useMemo(() => bilties.filter(b => (b.commission || 0) > 0), [bilties]);
 
+  // Compute totals excluding paid bilties
+  const computedTotals = useMemo(() => {
+    const unpaid = bilties.filter(b => !b.isPaid);
+    const paid = bilties.filter(b => b.isPaid);
+    const sum = (list, key) => list.reduce((s, b) => s + (b[key] || 0), 0);
+    return {
+      unpaidRent: sum(unpaid, 'rent'),
+      unpaidLabor: sum(unpaid, 'labor'),
+      unpaidBB: sum(unpaid, 'biltyCharges'),
+      unpaidTT: sum(unpaid, 'tt'),
+      unpaidAdvance: sum(unpaid, 'advance'),
+      unpaidCommission: sum(unpaid, 'commission'),
+      paidRent: sum(paid, 'rent'),
+      paidLabor: sum(paid, 'labor'),
+      paidTotal: paid.reduce((s, b) => s + (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0), 0),
+      allRent: sum(bilties, 'rent'),
+      allLabor: sum(bilties, 'labor'),
+      allBB: sum(bilties, 'biltyCharges'),
+      allTT: sum(bilties, 'tt'),
+      allAdvance: sum(bilties, 'advance'),
+      allCommission: sum(bilties, 'commission'),
+    };
+  }, [bilties]);
+
+  // Auto-recalculate delivery when bilties change (based on unpaid rent only)
+  useEffect(() => {
+    if (!voucher || !isOpen) return;
+    const city = voucher.city;
+    if (!city?.deliveryChargePercent) return;
+    const base = city.deliveryChargeType === 'RENT' ? computedTotals.unpaidRent : (computedTotals.unpaidRent + computedTotals.unpaidLabor + computedTotals.unpaidBB + computedTotals.unpaidTT + computedTotals.unpaidAdvance);
+    const autoValue = Math.round((base * city.deliveryChargePercent) / 100);
+    setDeliveryCharges(autoValue > 0 ? String(autoValue) : '');
+  }, [computedTotals, voucher?.city]);
+
+  // Real-time net amount (calculated client-side)
+  const liveNetAmount = useMemo(() => {
+    const gross = computedTotals.unpaidRent + computedTotals.unpaidLabor + computedTotals.unpaidBB + computedTotals.unpaidTT + computedTotals.unpaidAdvance;
+    const deductions = (parseInt(deliveryCharges) || 0) + (parseInt(vehicleRent) || 0) + computedTotals.unpaidCommission;
+    return gross - deductions;
+  }, [computedTotals, deliveryCharges, vehicleRent]);
+
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading...</div>;
   if (!voucher) return <div style={{ padding: 40, textAlign: 'center' }}>Not found</div>;
 
@@ -185,22 +231,30 @@ export default function VoucherDetail({ isAdmin }) {
       {/* ─── Summary Cards ─── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Rent', value: voucher.totalRent, bg: 'rgba(99,102,241,0.1)', color: '#a5b4fc' },
-          { label: 'Labor', value: voucher.totalLabor, bg: 'rgba(14,165,233,0.1)', color: '#7dd3fc' },
-          { label: 'BB', value: voucher.totalBiltyCharges, bg: 'rgba(245,158,11,0.1)', color: '#fcd34d' },
-          { label: 'TT', value: voucher.totalTt, bg: 'rgba(34,197,94,0.1)', color: '#86efac' },
-          { label: 'Advance (+)', value: voucher.totalAdvance, bg: 'rgba(34,197,94,0.08)', color: '#4ade80' },
+          { label: 'Rent (Unpaid)', value: computedTotals.unpaidRent, color: '#a5b4fc' },
+          { label: 'Labor', value: computedTotals.unpaidLabor, color: '#7dd3fc' },
+          { label: 'BB', value: computedTotals.unpaidBB, color: '#fcd34d' },
+          { label: 'TT', value: computedTotals.unpaidTT, color: '#86efac' },
+          { label: 'Advance (+)', value: computedTotals.unpaidAdvance, color: '#4ade80' },
         ].map((s, i) => (
           <div key={i} style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{s.label}</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: s.color }}>₨ {(s.value || 0).toLocaleString()}</div>
           </div>
         ))}
+        {/* Paid Rent — separate */}
+        {computedTotals.paidRent > 0 && (
+          <div style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 8, textAlign: 'center' }}>
+            <div style={{ fontSize: 11, color: '#4ade80', marginBottom: 4 }}>Paid Rent</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidRent.toLocaleString()}</div>
+            <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 2 }}>Excluded from delivery</div>
+          </div>
+        )}
         {/* Commission card — red */}
         <div onClick={() => commissionBilties.length > 0 && setShowCommBilties(true)}
           style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, textAlign: 'center', cursor: commissionBilties.length > 0 ? 'pointer' : 'default' }}>
           <div style={{ fontSize: 11, color: '#ef4444', marginBottom: 4 }}>Commission {commissionBilties.length > 0 && <span style={{ fontSize: 10 }}>({commissionBilties.length})</span>}</div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#f87171' }}>₨ {(voucher.totalCommission || 0).toLocaleString()}</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#f87171' }}>₨ {(computedTotals.unpaidCommission || 0).toLocaleString()}</div>
         </div>
       </div>
 
@@ -227,10 +281,13 @@ export default function VoucherDetail({ isAdmin }) {
               disabled={!isOpen} style={{ fontSize: 18, fontWeight: 700 }} placeholder="" />
           </div>
           <div style={{ textAlign: 'right', paddingBottom: 4 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Net Amount</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Net Amount (excl. paid)</div>
             <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>
-              ₨ {(voucher.grandTotal || 0).toLocaleString()}
+              ₨ {liveNetAmount.toLocaleString()}
             </div>
+            {computedTotals.paidTotal > 0 && (
+              <div style={{ fontSize: 11, color: '#4ade80', marginTop: 4 }}>Paid: ₨ {computedTotals.paidTotal.toLocaleString()} (excluded)</div>
+            )}
           </div>
         </div>
 
@@ -348,18 +405,29 @@ export default function VoucherDetail({ isAdmin }) {
                   </tr>
                 );
               })}
-              {/* Totals Row */}
+              {/* Totals Row — unpaid only */}
               <tr style={{ fontWeight: 700, background: 'rgba(99,102,241,0.04)', borderTop: '2px solid var(--border)' }}>
-                <td colSpan="6">TOTAL ({bilties.length} bilties)</td>
-                <td><span style={{ color: '#a5b4fc' }}>{(voucher.totalRent || 0).toLocaleString()}</span></td>
-                <td><span style={{ color: '#7dd3fc' }}>{(voucher.totalLabor || 0).toLocaleString()}</span></td>
-                <td><span style={{ color: '#fcd34d' }}>{(voucher.totalBiltyCharges || 0).toLocaleString()}</span></td>
-                <td><span style={{ color: '#86efac' }}>{(voucher.totalTt || 0).toLocaleString()}</span></td>
-                <td><span style={{ color: '#4ade80' }}>{(voucher.totalAdvance || 0).toLocaleString()}</span></td>
-                <td style={{ color: '#22c55e', fontSize: 14 }}>₨{((voucher.totalRent || 0) + (voucher.totalLabor || 0) + (voucher.totalBiltyCharges || 0) + (voucher.totalTt || 0) + (voucher.totalAdvance || 0)).toLocaleString()}</td>
-                <td style={{ color: '#f87171' }}>{(voucher.totalCommission || 0).toLocaleString()}</td>
+                <td colSpan="6">UNPAID TOTAL ({bilties.filter(b => !b.isPaid).length} bilties)</td>
+                <td><span style={{ color: '#a5b4fc' }}>{computedTotals.unpaidRent.toLocaleString()}</span></td>
+                <td><span style={{ color: '#7dd3fc' }}>{computedTotals.unpaidLabor.toLocaleString()}</span></td>
+                <td><span style={{ color: '#fcd34d' }}>{computedTotals.unpaidBB.toLocaleString()}</span></td>
+                <td><span style={{ color: '#86efac' }}>{computedTotals.unpaidTT.toLocaleString()}</span></td>
+                <td><span style={{ color: '#4ade80' }}>{computedTotals.unpaidAdvance.toLocaleString()}</span></td>
+                <td style={{ color: '#22c55e', fontSize: 14 }}>₨{(computedTotals.unpaidRent + computedTotals.unpaidLabor + computedTotals.unpaidBB + computedTotals.unpaidTT + computedTotals.unpaidAdvance).toLocaleString()}</td>
+                <td style={{ color: '#f87171' }}>{computedTotals.unpaidCommission.toLocaleString()}</td>
                 {isOpen && <td></td>}
               </tr>
+              {computedTotals.paidRent > 0 && (
+                <tr style={{ fontWeight: 600, background: 'rgba(34,197,94,0.04)', fontSize: 12 }}>
+                  <td colSpan="6" style={{ color: '#4ade80' }}>PAID ({bilties.filter(b => b.isPaid).length} bilties — excluded from delivery)</td>
+                  <td><span style={{ color: '#4ade80' }}>{computedTotals.paidRent.toLocaleString()}</span></td>
+                  <td><span style={{ color: '#4ade80' }}>{computedTotals.paidLabor.toLocaleString()}</span></td>
+                  <td colSpan="3"></td>
+                  <td style={{ color: '#4ade80' }}>₨{computedTotals.paidTotal.toLocaleString()}</td>
+                  <td></td>
+                  {isOpen && <td></td>}
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -429,34 +497,51 @@ export default function VoucherDetail({ isAdmin }) {
                 </span>
               </div>
 
-              {(partyDetail.rent > 0 || partyDetail.labor > 0 || partyDetail.biltyCharges > 0 || partyDetail.tt > 0) && (
-                <div style={{ display: 'flex', gap: 10, padding: '12px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
-                  {partyDetail.rent > 0 && (
-                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
-                      <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: '#a5b4fc' }}>Rs {partyDetail.rent}</div>
+              {/* Show specific rates OR general rates */}
+              {(() => {
+                const hasSpecific = partyDetail.rent > 0 || partyDetail.labor > 0;
+                const gr = partyDetail._generalRate;
+                const showRent = hasSpecific ? partyDetail.rent : (gr?.rentRate || 0);
+                const showLabor = hasSpecific ? partyDetail.labor : (gr?.laborRate || 0);
+                const showBB = hasSpecific ? (partyDetail.biltyCharges || 0) : (gr?.biltyCharges || 0);
+                const showTT = hasSpecific ? (partyDetail.tt || 0) : (gr?.tt || 0);
+                const source = hasSpecific ? 'Party Rate' : (gr ? 'General Rate' : null);
+                return (showRent > 0 || showLabor > 0 || showBB > 0 || showTT > 0) ? (
+                  <>
+                    {source && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>Rate Source: {source}</div>}
+                    <div style={{ display: 'flex', gap: 10, padding: '12px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
+                      {showRent > 0 && (
+                        <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
+                          <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: '#a5b4fc' }}>Rs {showRent}</div>
+                        </div>
+                      )}
+                      {showLabor > 0 && (
+                        <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+                          <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: '#7dd3fc' }}>Rs {showLabor}</div>
+                        </div>
+                      )}
+                      {showBB > 0 && (
+                        <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
+                          <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>BB</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: '#fcd34d' }}>Rs {showBB}</div>
+                        </div>
+                      )}
+                      {showTT > 0 && (
+                        <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
+                          <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: '#86efac' }}>Rs {showTT}</div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {partyDetail.labor > 0 && (
-                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
-                      <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: '#7dd3fc' }}>Rs {partyDetail.labor}</div>
-                    </div>
-                  )}
-                  {partyDetail.biltyCharges > 0 && (
-                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
-                      <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>BB</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: '#fcd34d' }}>Rs {partyDetail.biltyCharges}</div>
-                    </div>
-                  )}
-                  {partyDetail.tt > 0 && (
-                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
-                      <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: '#86efac' }}>Rs {partyDetail.tt}</div>
-                    </div>
-                  )}
-                </div>
-              )}
+                  </>
+                ) : (
+                  <div style={{ padding: '12px 16px', borderRadius: 10, background: 'rgba(107,114,128,0.06)', border: '1px solid rgba(107,114,128,0.1)', fontSize: 13, color: 'var(--text-muted)' }}>
+                    No specific or general rate found for this party.
+                  </div>
+                );
+              })()}
 
               {partyDetail.city && (
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>City: <strong>{partyDetail.city.name}</strong></div>
