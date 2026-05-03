@@ -67,6 +67,9 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
       name = name.trim();
     }
 
+    // Fetch existing item before update for old→new comparison
+    const oldItem = await prisma.item.findUnique({ where: { id: parseInt(req.params.id) } });
+
     const item = await prisma.item.update({
       where: { id: parseInt(req.params.id) },
       data: {
@@ -76,10 +79,10 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
       },
     });
     const changes = [];
-    if (name !== undefined) changes.push(`Name changed to ${name}`);
-    if (chargeBy !== undefined) changes.push(`ChargeBy changed to ${chargeBy}`);
-    if (isActive !== undefined) changes.push(`Status changed to ${isActive ? 'Active' : 'Deactive'}`);
-    await logAudit('UPDATE', 'ITEM', item.id, changes.join(' | ') || 'Updated details', req.user.username);
+    if (name !== undefined && oldItem.name !== name) changes.push(`Name: ${oldItem.name} → ${name}`);
+    if (chargeBy !== undefined && oldItem.chargeBy !== chargeBy) changes.push(`ChargeBy: ${oldItem.chargeBy} → ${chargeBy}`);
+    if (isActive !== undefined && oldItem.isActive !== isActive) changes.push(`Status: ${oldItem.isActive ? 'Active' : 'Deactive'} → ${isActive ? 'Active' : 'Deactive'}`);
+    await logAudit('UPDATE', 'ITEM', item.id, changes.join(' | ') || 'No changes', req.user.username);
     res.json(item);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update item.' });

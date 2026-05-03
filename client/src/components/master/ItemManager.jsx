@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
-import { itemsAPI } from '../../services/api';
-import { Save, Plus, Search, X, History, Package, Clock, User } from 'lucide-react';
+import { itemsAPI, subItemsAPI } from '../../services/api';
+import { Save, Plus, Search, X, History, Package, Clock, User, ArrowUpDown, Layers, Pencil } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+const subItemColors = [
+  { bg: 'rgba(99,102,241,0.1)', color: '#6366f1', border: 'rgba(99,102,241,0.2)' },
+  { bg: 'rgba(34,197,94,0.1)', color: '#22c55e', border: 'rgba(34,197,94,0.2)' },
+  { bg: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: 'rgba(245,158,11,0.2)' },
+  { bg: 'rgba(236,72,153,0.1)', color: '#ec4899', border: 'rgba(236,72,153,0.2)' },
+  { bg: 'rgba(14,165,233,0.1)', color: '#0ea5e9', border: 'rgba(14,165,233,0.2)' },
+  { bg: 'rgba(168,85,247,0.1)', color: '#a855f7', border: 'rgba(168,85,247,0.2)' },
+];
 
 export default function ItemManager() {
   const [data, setData] = useState([]);
@@ -9,6 +18,7 @@ export default function ItemManager() {
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState(null);
+  const [filterType, setFilterType] = useState('ALL');
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
@@ -16,6 +26,12 @@ export default function ItemManager() {
   const [historyPage, setHistoryPage] = useState(1);
   const historyPageSize = 10;
   const [historyFilterItem, setHistoryFilterItem] = useState('');
+
+  // Sub-item state
+  const [subItemModal, setSubItemModal] = useState(null);
+  const [subItems, setSubItems] = useState([]);
+  const [newSubItemName, setNewSubItemName] = useState('');
+  const [savingSubItem, setSavingSubItem] = useState(false);
 
   useEffect(() => { loadData(); }, []);
 
@@ -28,9 +44,20 @@ export default function ItemManager() {
     }
   }
 
-  const filteredData = searchQuery.trim()
+  // Filter by search, then by charge type
+  const searchFiltered = searchQuery.trim()
     ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : data;
+
+  const filteredData = searchFiltered.filter(d => {
+    if (filterType === 'QTY') return d.chargeBy === 'QTY';
+    if (filterType === 'WEIGHT') return d.chargeBy === 'WEIGHT';
+    if (filterType === 'SUB') return (d.subItems || []).length > 0;
+    return true;
+  });
+
+  const qtyItems = filteredData.filter(d => d.chargeBy === 'QTY');
+  const weightItems = filteredData.filter(d => d.chargeBy === 'WEIGHT');
 
   async function handleAdd() {
     if (!formData.name.trim()) { toast.error('Please enter Item name'); return; }
@@ -73,6 +100,174 @@ export default function ItemManager() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // ─── Sub-item functions ───
+  async function openSubItemModal(item) {
+    setSubItemModal(item);
+    setNewSubItemName('');
+    try {
+      const res = await subItemsAPI.list({ itemId: item.id });
+      setSubItems(res.data.data || []);
+    } catch {
+      toast.error('Failed to load sub-items.');
+      setSubItems([]);
+    }
+  }
+
+  async function handleAddSubItem() {
+    if (!newSubItemName.trim() || !subItemModal) return;
+    setSavingSubItem(true);
+    try {
+      await subItemsAPI.create({ itemId: subItemModal.id, name: newSubItemName.trim() });
+      toast.success('Sub-item added!');
+      setNewSubItemName('');
+      const res = await subItemsAPI.list({ itemId: subItemModal.id });
+      setSubItems(res.data.data || []);
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to add sub-item.');
+    } finally { setSavingSubItem(false); }
+  }
+
+  async function handleToggleSubItem(subItem) {
+    try {
+      await subItemsAPI.update(subItem.id, { isActive: !subItem.isActive });
+      toast.success(subItem.isActive ? 'Sub-item deactivated' : 'Sub-item activated');
+      const res = await subItemsAPI.list({ itemId: subItemModal.id });
+      setSubItems(res.data.data || []);
+      loadData();
+    } catch { toast.error('Failed to update sub-item.'); }
+  }
+
+  // ─── Render an item card ───
+  function renderItemCard(d) {
+    const activeSubItems = (d.subItems || []).filter(s => s.isActive !== false);
+    return (
+      <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+        <div style={{
+          padding: '16px 20px', borderRadius: activeSubItems.length > 0 ? '12px 12px 0 0' : 12,
+          border: '1px solid var(--border)',
+          borderBottom: activeSubItems.length > 0 ? 'none' : '1px solid var(--border)',
+          background: 'var(--bg-card)',
+          opacity: d.isActive !== false ? 1 : 0.6,
+          transition: 'all 0.2s',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 8, background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Package size={18} color={d.chargeBy === 'WEIGHT' ? '#f59e0b' : 'var(--primary)'} />
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
+              <span style={{
+                padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.12)' : 'rgba(99,102,241,0.12)',
+                color: d.chargeBy === 'WEIGHT' ? '#f59e0b' : '#6366f1',
+              }}>
+                {d.chargeBy === 'WEIGHT' ? 'Weight' : 'Quantity'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button
+                onClick={() => openSubItemModal(d)}
+                className="btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}
+              >
+                <Layers size={13} /> Sub Items ({(d.subItems || []).length})
+              </button>
+              <button
+                onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
+                style={{
+                  cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                  background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                  color: d.isActive !== false ? '#22c55e' : '#ef4444',
+                }}
+              >
+                {d.isActive !== false ? 'Active' : 'Deactive'}
+              </button>
+              {d.isActive !== false && (
+                <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <Pencil size={12} /> Edit
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        {/* Active sub-items as colored chips */}
+        {activeSubItems.length > 0 && (
+          <div style={{
+            padding: '10px 20px',
+            borderRadius: '0 0 12px 12px',
+            border: '1px solid var(--border)',
+            borderTop: '1px dashed var(--border)',
+            background: 'var(--bg-card)',
+            display: 'flex', flexWrap: 'wrap', gap: 6,
+            opacity: d.isActive !== false ? 1 : 0.6,
+          }}>
+            {activeSubItems.map((s, idx) => {
+              const c = subItemColors[idx % subItemColors.length];
+              return (
+                <span key={s.id} style={{
+                  padding: '3px 10px', borderRadius: 12, fontSize: 11, fontWeight: 600,
+                  background: c.bg, color: c.color, border: `1px solid ${c.border}`,
+                  display: 'flex', alignItems: 'center', gap: 4,
+                }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: c.color, display: 'inline-block' }} />
+                  {s.name}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ─── Render a group section ───
+  function renderGroup(title, items, bgColor, textColor) {
+    if (items.length === 0) return null;
+    return (
+      <div style={{ marginBottom: 20 }}>
+        <div style={{
+          padding: '10px 16px', borderRadius: 10, marginBottom: 12,
+          background: bgColor, color: textColor,
+          fontWeight: 700, fontSize: 13,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        }}>
+          <span>{title}</span>
+          <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.8 }}>{items.length} item{items.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {items.map(d => renderItemCard(d))}
+        </div>
+      </div>
+    );
+  }
+
+  // ─── History detail renderer ───
+  function renderHistoryDetail(details) {
+    if (!details) return null;
+    const parts = details.split(' | ');
+    return parts.map((part, j) => {
+      if (part.includes('\u2192')) {
+        const [label, ...rest] = part.split(':');
+        const valuePart = rest.join(':').trim();
+        const arrowIdx = valuePart.indexOf('\u2192');
+        if (arrowIdx !== -1) {
+          const oldVal = valuePart.substring(0, arrowIdx).trim();
+          const newVal = valuePart.substring(arrowIdx + 1).trim();
+          return (
+            <div key={j} style={{ lineHeight: 1.8, fontSize: 12 }}>
+              <span style={{ fontWeight: 600 }}>{label.trim()}:</span>{' '}
+              <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', fontSize: 11 }}>{oldVal}</span>
+              {' \u2192 '}
+              <span style={{ fontWeight: 700, color: '#22c55e' }}>{newVal}</span>
+            </div>
+          );
+        }
+      }
+      return <div key={j} style={{ lineHeight: 1.8, fontSize: 12 }}>{part}</div>;
+    });
+  }
+
   return (
     <>
       {/* ─── Add/Edit Form ─── */}
@@ -103,9 +298,23 @@ export default function ItemManager() {
       </div>
 
       {/* ─── Header ─── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
         <h3 style={{ fontSize: 16, margin: 0 }}>Manage Items <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({filteredData.length})</span></h3>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <ArrowUpDown size={14} style={{ color: 'var(--text-muted)' }} />
+            <select
+              className="form-select"
+              value={filterType}
+              onChange={e => setFilterType(e.target.value)}
+              style={{ fontSize: 12, minWidth: 130, height: 36 }}
+            >
+              <option value="ALL">All Items</option>
+              <option value="QTY">Only Quantity</option>
+              <option value="WEIGHT">Only Weight</option>
+              <option value="SUB">With Sub-Items</option>
+            </select>
+          </div>
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
@@ -117,54 +326,82 @@ export default function ItemManager() {
         </div>
       </div>
 
-      {/* ─── Item Cards ─── */}
+      {/* ─── Item Cards grouped by charge type ─── */}
       {filteredData.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
           <Package size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
           <p>No items found.</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {filteredData.map(d => (
-            <div key={d.id} style={{
-              padding: '16px 20px', borderRadius: 12,
-              border: '1px solid var(--border)',
-              background: 'var(--bg-card)',
-              opacity: d.isActive !== false ? 1 : 0.6,
-              transition: 'all 0.2s',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 36, height: 36, borderRadius: 8, background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Package size={18} color={d.chargeBy === 'WEIGHT' ? '#f59e0b' : 'var(--primary)'} />
-                  </div>
-                  <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
-                  <span style={{
-                    padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                    background: d.chargeBy === 'WEIGHT' ? 'rgba(245,158,11,0.12)' : 'rgba(99,102,241,0.12)',
-                    color: d.chargeBy === 'WEIGHT' ? '#f59e0b' : '#6366f1',
-                  }}>
-                    {d.chargeBy === 'WEIGHT' ? 'Weight' : 'Quantity'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <button
-                    onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
-                    style={{
-                      cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
-                      background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
-                      color: d.isActive !== false ? '#22c55e' : '#ef4444',
-                    }}
-                  >
-                    {d.isActive !== false ? 'Active' : 'Deactive'}
-                  </button>
-                  {d.isActive !== false && (
-                    <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12 }}>Edit</button>
-                  )}
-                </div>
-              </div>
+        <>
+          {renderGroup('By Quantity', qtyItems, 'rgba(99,102,241,0.12)', '#6366f1')}
+          {renderGroup('By Weight', weightItems, 'rgba(245,158,11,0.12)', '#f59e0b')}
+        </>
+      )}
+
+      {/* ─── Sub-Items Modal ─── */}
+      {subItemModal && (
+        <div className="modal-overlay" onClick={() => setSubItemModal(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 520, maxHeight: '80vh', overflow: 'auto', padding: '24px 28px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={18} /> Sub-Items for <span style={{ color: 'var(--primary)' }}>{subItemModal.name}</span>
+              </h3>
+              <button className="btn-secondary btn-sm" onClick={() => setSubItemModal(null)}><X size={14} /></button>
             </div>
-          ))}
+
+            {/* Add new sub-item */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+              <input
+                className="form-input"
+                placeholder="New sub-item name..."
+                value={newSubItemName}
+                onChange={e => setNewSubItemName(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAddSubItem()}
+                style={{ flex: 1, fontSize: 13 }}
+              />
+              <button className="btn-primary btn-sm" onClick={handleAddSubItem} disabled={savingSubItem || !newSubItemName.trim()} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Plus size={14} /> {savingSubItem ? 'Adding...' : 'Add'}
+              </button>
+            </div>
+
+            {/* Sub-items list */}
+            {subItems.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)', fontSize: 13 }}>
+                No sub-items yet. Add one above.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {subItems.map((s, idx) => {
+                  const c = subItemColors[idx % subItemColors.length];
+                  return (
+                    <div key={s.id} style={{
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '10px 14px', borderRadius: 8,
+                      border: `1px solid ${c.border}`,
+                      background: c.bg,
+                      opacity: s.isActive !== false ? 1 : 0.5,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.color, display: 'inline-block' }} />
+                        <span style={{ fontSize: 13, fontWeight: 600, color: c.color }}>{s.name}</span>
+                      </div>
+                      <button
+                        onClick={() => handleToggleSubItem(s)}
+                        style={{
+                          cursor: 'pointer', border: 'none', padding: '4px 12px', borderRadius: 16, fontWeight: 600, fontSize: 10,
+                          background: s.isActive !== false ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
+                          color: s.isActive !== false ? '#22c55e' : '#ef4444',
+                        }}
+                      >
+                        {s.isActive !== false ? 'Active' : 'Deactive'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -204,7 +441,7 @@ export default function ItemManager() {
                           <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(h.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(h.createdAt).toLocaleTimeString()}</span></td>
                           <td style={{ fontWeight: 600 }}>{h.itemName || ''}</td>
                           <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: h.action === 'CREATE' ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)', color: h.action === 'CREATE' ? '#22c55e' : '#6366f1' }}>{h.action}</span></td>
-                          <td style={{ fontSize: 13 }}>{(h.details || '').split(' | ').map((p, j) => <div key={j} style={{ lineHeight: 1.6 }}>{p}</div>)}</td>
+                          <td>{renderHistoryDetail(h.details)}</td>
                           <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{h.performedBy}</td>
                         </tr>
                       ))}

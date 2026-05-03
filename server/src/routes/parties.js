@@ -97,17 +97,25 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     if (partyType !== undefined) updateData.partyType = partyType;
     if (ttEnabled !== undefined) updateData.ttEnabled = ttEnabled === true;
 
+    // Fetch existing party before update for old→new comparison
+    const oldParty = await prisma.party.findUnique({ where: { id: parseInt(req.params.id) } });
+
     const party = await prisma.party.update({
       where: { id: parseInt(req.params.id) },
       data: updateData,
       include: { city: true, item: true, subItem: true }
     });
-    
+
     const changes = [];
-    if (name !== undefined) changes.push(`Name: ${name}`);
-    if (rent !== undefined || labor !== undefined) changes.push(`Rates updated`);
-    
-    await logAudit('UPDATE', 'PARTY', party.id, changes.join(' | ') || 'Updated', req.user.username);
+    if (name !== undefined && oldParty.name !== updateData.name) changes.push(`Name: ${oldParty.name} → ${updateData.name}`);
+    if (rent !== undefined && oldParty.rent !== updateData.rent) changes.push(`Rent: ${oldParty.rent} → ${updateData.rent}`);
+    if (labor !== undefined && oldParty.labor !== updateData.labor) changes.push(`Labour: ${oldParty.labor} → ${updateData.labor}`);
+    if (biltyCharges !== undefined && oldParty.biltyCharges !== updateData.biltyCharges) changes.push(`Bilty Charges: ${oldParty.biltyCharges} → ${updateData.biltyCharges}`);
+    if (tt !== undefined && oldParty.tt !== updateData.tt) changes.push(`TT: ${oldParty.tt} → ${updateData.tt}`);
+    if (ttEnabled !== undefined && oldParty.ttEnabled !== updateData.ttEnabled) changes.push(`TT Enabled: ${oldParty.ttEnabled ? 'Yes' : 'No'} → ${updateData.ttEnabled ? 'Yes' : 'No'}`);
+    if (partyType !== undefined && oldParty.partyType !== updateData.partyType) changes.push(`Type: ${oldParty.partyType} → ${updateData.partyType}`);
+
+    await logAudit('UPDATE', 'PARTY', party.id, changes.join(' | ') || 'No changes', req.user.username);
     res.json(party);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update party.' });

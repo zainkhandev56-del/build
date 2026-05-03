@@ -73,16 +73,19 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     if (deliveryChargeType !== undefined) updateData.deliveryChargeType = deliveryChargeType;
     if (deliveryChargePercent !== undefined) updateData.deliveryChargePercent = parseInt(deliveryChargePercent) || 0;
 
+    // Fetch existing city before update for old→new comparison
+    const oldCity = await prisma.city.findUnique({ where: { id: parseInt(req.params.id) } });
+
     const city = await prisma.city.update({
       where: { id: parseInt(req.params.id) },
       data: updateData,
     });
-    const changes = [`City: ${city.name}`];
-    if (name !== undefined) changes.push(`Name changed to ${name}`);
-    if (isActive !== undefined) changes.push(`Status: ${isActive ? 'Active' : 'Deactive'}`);
-    if (deliveryChargeType !== undefined) changes.push(`Delivery type: ${deliveryChargeType === 'RENT' ? 'By Rent' : 'By Net'}`);
-    if (deliveryChargePercent !== undefined) changes.push(`Delivery %: ${deliveryChargePercent}%`);
-    await logAudit('UPDATE', 'CITY', city.id, changes.join(' | '), req.user.username);
+    const changes = [];
+    if (name !== undefined && oldCity.name !== name) changes.push(`Name: ${oldCity.name} → ${name}`);
+    if (deliveryChargeType !== undefined && oldCity.deliveryChargeType !== deliveryChargeType) changes.push(`Delivery Type: ${oldCity.deliveryChargeType || 'NET'} → ${deliveryChargeType}`);
+    if (deliveryChargePercent !== undefined && oldCity.deliveryChargePercent !== updateData.deliveryChargePercent) changes.push(`Delivery %: ${oldCity.deliveryChargePercent ?? 0}% → ${updateData.deliveryChargePercent}%`);
+    if (isActive !== undefined && oldCity.isActive !== isActive) changes.push(`Status: ${oldCity.isActive ? 'Active' : 'Deactive'} → ${isActive ? 'Active' : 'Deactive'}`);
+    await logAudit('UPDATE', 'CITY', city.id, changes.join(' | ') || 'No changes', req.user.username);
     res.json(city);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update city.' });

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { citiesAPI } from '../../services/api';
-import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin } from 'lucide-react';
+import { CheckCircle, XCircle, Save, Plus, Search, X, History, Settings, Clock, User, MapPin, ArrowUpDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function CityManager() {
@@ -9,6 +9,7 @@ export default function CityManager() {
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState(null);
+  const [sortMode, setSortMode] = useState('high-low');
 
   // History modal
   const [showHistory, setShowHistory] = useState(false);
@@ -35,6 +36,32 @@ export default function CityManager() {
   const filteredData = searchQuery.trim()
     ? data.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : data;
+
+  // Group and sort cities
+  const groupedCities = useMemo(() => {
+    const sortAsc = sortMode === 'low-high';
+    const sorter = (a, b) => sortAsc
+      ? (a.deliveryChargePercent || 0) - (b.deliveryChargePercent || 0)
+      : (b.deliveryChargePercent || 0) - (a.deliveryChargePercent || 0);
+
+    const rentCities = filteredData
+      .filter(d => d.deliveryChargeType === 'RENT' && (d.deliveryChargePercent || 0) > 0)
+      .sort(sorter);
+
+    const netCities = filteredData
+      .filter(d => d.deliveryChargeType === 'NET' && (d.deliveryChargePercent || 0) > 0)
+      .sort(sorter);
+
+    const noCities = filteredData
+      .filter(d => !d.deliveryChargePercent || d.deliveryChargePercent === 0)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    if (sortMode === 'only-rent') return { rent: rentCities, net: [], none: [] };
+    if (sortMode === 'only-net') return { rent: [], net: netCities, none: [] };
+    if (sortMode === 'all') return { rent: [], net: [], all: filteredData.sort((a, b) => a.name.localeCompare(b.name)) };
+
+    return { rent: rentCities, net: netCities, none: noCities };
+  }, [filteredData, sortMode]);
 
   async function handleAdd() {
     if (!formData.name.trim()) { toast.error('Please enter City name'); return; }
@@ -98,14 +125,33 @@ export default function CityManager() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // Format history details into readable text
-  function formatHistoryDetails(details) {
+  // Parse history details with arrow highlighting
+  function renderHistoryDetails(details) {
     if (!details) return '';
-    return details.split(' | ').map((part, i) => (
-      <span key={i} style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-        {part}
-      </span>
-    ));
+    const parts = details.split(' | ').filter(Boolean);
+    return parts.map((part, i) => {
+      const trimmed = part.trim();
+      if (trimmed.includes('\u2192')) {
+        // "Label: oldVal → newVal"
+        const colonIdx = trimmed.indexOf(':');
+        const label = colonIdx !== -1 ? trimmed.slice(0, colonIdx + 1) : '';
+        const rest = colonIdx !== -1 ? trimmed.slice(colonIdx + 1) : trimmed;
+        const [oldVal, newVal] = rest.split('\u2192').map(s => s.trim());
+        return (
+          <div key={i} style={{ lineHeight: 1.8, fontSize: 12 }}>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>{label} </span>
+            <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', opacity: 0.6 }}>{oldVal}</span>
+            <span style={{ margin: '0 6px', color: 'var(--text-muted)' }}>&rarr;</span>
+            <span style={{ fontWeight: 700, color: '#22c55e' }}>{newVal}</span>
+          </div>
+        );
+      }
+      return (
+        <div key={i} style={{ lineHeight: 1.8, fontSize: 12, color: 'var(--text-secondary)' }}>
+          {trimmed}
+        </div>
+      );
+    });
   }
 
   // Format relative time
@@ -123,9 +169,91 @@ export default function CityManager() {
     return d.toLocaleDateString();
   }
 
+  function renderCityCard(d) {
+    return (
+      <div key={d.id} style={{
+        padding: '16px 20px', borderRadius: 12,
+        border: '1px solid var(--border)',
+        background: 'var(--bg-card)',
+        opacity: d.isActive !== false ? 1 : 0.6,
+        transition: 'all 0.2s',
+      }}>
+        {/* Top Row: Name + Status + Actions */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: d.deliveryChargePercent > 0 ? 12 : 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <MapPin size={18} color="var(--primary)" />
+            </div>
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button
+              onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
+              style={{
+                cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
+                background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                color: d.isActive !== false ? '#22c55e' : '#ef4444',
+              }}
+            >
+              {d.isActive !== false ? 'Active' : 'Deactive'}
+            </button>
+            {d.isActive !== false && (
+              <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12 }}>Edit</button>
+            )}
+            <button className="btn-secondary btn-sm" onClick={() => setDeliveryModal({
+              id: d.id, name: d.name,
+              type: d.deliveryChargeType || 'NET',
+              percent: d.deliveryChargePercent || 0,
+            })} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+              <Settings size={12} /> Delivery
+            </button>
+          </div>
+        </div>
+
+        {/* Delivery Charges - Full Width Highlighted Bar */}
+        {d.deliveryChargePercent > 0 && (
+          <div style={{
+            padding: '10px 16px', borderRadius: 8, marginTop: 4,
+            background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(118,75,162,0.08))',
+            border: '1px solid rgba(99,102,241,0.15)',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Delivery Charges</span>
+              <span style={{
+                padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                background: d.deliveryChargeType === 'RENT' ? 'rgba(245,158,11,0.15)' : 'rgba(34,197,94,0.15)',
+                color: d.deliveryChargeType === 'RENT' ? '#f59e0b' : '#22c55e',
+              }}>
+                {d.deliveryChargeType === 'RENT' ? 'By Rent' : 'By Net'}
+              </span>
+            </div>
+            <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>
+              {d.deliveryChargePercent}%
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const sortOptions = [
+    { value: 'high-low', label: '% High\u2192Low' },
+    { value: 'low-high', label: '% Low\u2192High' },
+    { value: 'only-rent', label: 'Only Rent' },
+    { value: 'only-net', label: 'Only Net' },
+    { value: 'all', label: 'All Cities' },
+  ];
+
+  const totalVisible = sortMode === 'all'
+    ? (groupedCities.all || []).length
+    : groupedCities.rent.length + groupedCities.net.length + (groupedCities.none || []).length;
+
   return (
     <>
-      {/* ─── Add/Edit Form ─── */}
+      {/* Add/Edit Form */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ fontSize: 14, margin: 0 }}>{editingId ? 'Edit' : 'Add New'} City</h3>
@@ -145,10 +273,23 @@ export default function CityManager() {
         </div>
       </div>
 
-      {/* ─── Header with Search & History ─── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Cities <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({filteredData.length})</span></h3>
+      {/* Header with Search, Sort & History */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+        <h3 style={{ fontSize: 16, margin: 0 }}>Manage Cities <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({totalVisible})</span></h3>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ position: 'relative' }}>
+            <ArrowUpDown size={13} style={{ position: 'absolute', left: 9, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <select
+              className="form-select"
+              value={sortMode}
+              onChange={e => setSortMode(e.target.value)}
+              style={{ paddingLeft: 28, fontSize: 12, height: 36, minWidth: 140 }}
+            >
+              {sortOptions.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
           <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <History size={14} /> History
           </button>
@@ -160,85 +301,75 @@ export default function CityManager() {
         </div>
       </div>
 
-      {/* ─── City Cards Grid ─── */}
-      {filteredData.length === 0 ? (
+      {/* City Cards - Grouped */}
+      {totalVisible === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
           <MapPin size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
           <p>No cities found.</p>
         </div>
-      ) : (
+      ) : sortMode === 'all' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {filteredData.map(d => (
-            <div key={d.id} style={{
-              padding: '16px 20px', borderRadius: 12,
-              border: '1px solid var(--border)',
-              background: 'var(--bg-card)',
-              opacity: d.isActive !== false ? 1 : 0.6,
-              transition: 'all 0.2s',
-            }}>
-              {/* Top Row: Name + Status + Actions */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: d.deliveryChargePercent > 0 ? 12 : 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <MapPin size={18} color="var(--primary)" />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 16, fontWeight: 600 }}>{d.name}</div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <button
-                    onClick={() => handleToggleStatus(d.id, d.isActive !== false)}
-                    style={{
-                      cursor: 'pointer', border: 'none', padding: '5px 14px', borderRadius: 20, fontWeight: 600, fontSize: 11,
-                      background: d.isActive !== false ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
-                      color: d.isActive !== false ? '#22c55e' : '#ef4444',
-                    }}
-                  >
-                    {d.isActive !== false ? 'Active' : 'Deactive'}
-                  </button>
-                  {d.isActive !== false && (
-                    <button className="btn-secondary btn-sm" onClick={() => handleEditClick(d)} style={{ fontSize: 12 }}>Edit</button>
-                  )}
-                  <button className="btn-secondary btn-sm" onClick={() => setDeliveryModal({
-                    id: d.id, name: d.name,
-                    type: d.deliveryChargeType || 'NET',
-                    percent: d.deliveryChargePercent || 0,
-                  })} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                    <Settings size={12} /> Delivery
-                  </button>
-                </div>
+          {(groupedCities.all || []).map(d => renderCityCard(d))}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* RENT Group */}
+          {groupedCities.rent.length > 0 && (
+            <div>
+              <div style={{
+                padding: '10px 16px', borderRadius: 8, marginBottom: 12,
+                background: 'rgba(245,158,11,0.12)',
+                border: '1px solid rgba(245,158,11,0.25)',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              }}>
+                <span style={{ fontWeight: 700, fontSize: 13, color: '#b45309' }}>By Rent</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', opacity: 0.8 }}>{groupedCities.rent.length} {groupedCities.rent.length === 1 ? 'city' : 'cities'}</span>
               </div>
-
-              {/* Delivery Charges - Full Width Highlighted Bar */}
-              {d.deliveryChargePercent > 0 && (
-                <div style={{
-                  padding: '10px 16px', borderRadius: 8, marginTop: 4,
-                  background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(118,75,162,0.08))',
-                  border: '1px solid rgba(99,102,241,0.15)',
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Delivery Charges</span>
-                    <span style={{
-                      padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                      background: d.deliveryChargeType === 'RENT' ? 'rgba(245,158,11,0.15)' : 'rgba(34,197,94,0.15)',
-                      color: d.deliveryChargeType === 'RENT' ? '#f59e0b' : '#22c55e',
-                    }}>
-                      {d.deliveryChargeType === 'RENT' ? 'By Rent' : 'By Net'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>
-                    {d.deliveryChargePercent}%
-                  </div>
-                </div>
-              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {groupedCities.rent.map(d => renderCityCard(d))}
+              </div>
             </div>
-          ))}
+          )}
+
+          {/* NET Group */}
+          {groupedCities.net.length > 0 && (
+            <div>
+              <div style={{
+                padding: '10px 16px', borderRadius: 8, marginBottom: 12,
+                background: 'rgba(34,197,94,0.12)',
+                border: '1px solid rgba(34,197,94,0.25)',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              }}>
+                <span style={{ fontWeight: 700, fontSize: 13, color: '#15803d' }}>By Net</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#15803d', opacity: 0.8 }}>{groupedCities.net.length} {groupedCities.net.length === 1 ? 'city' : 'cities'}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {groupedCities.net.map(d => renderCityCard(d))}
+              </div>
+            </div>
+          )}
+
+          {/* No delivery charges */}
+          {(groupedCities.none || []).length > 0 && (
+            <div>
+              <div style={{
+                padding: '10px 16px', borderRadius: 8, marginBottom: 12,
+                background: 'rgba(148,163,184,0.1)',
+                border: '1px solid rgba(148,163,184,0.2)',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              }}>
+                <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-muted)' }}>No Delivery Charges</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', opacity: 0.8 }}>{groupedCities.none.length} {groupedCities.none.length === 1 ? 'city' : 'cities'}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {groupedCities.none.map(d => renderCityCard(d))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ─── History Modal — Table Style ─── */}
+      {/* History Modal */}
       {showHistory && (() => {
         const filtered = historyFilterCity ? historyData.filter(h => (h.cityName || '').toLowerCase().includes(historyFilterCity.toLowerCase())) : historyData;
         const paginatedHistory = filtered.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize);
@@ -274,7 +405,7 @@ export default function CityManager() {
                           <td style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(h.createdAt).toLocaleDateString()}<br/><span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{new Date(h.createdAt).toLocaleTimeString()}</span></td>
                           <td style={{ fontWeight: 600 }}>{h.cityName || ''}</td>
                           <td><span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: h.action === 'CREATE' ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)', color: h.action === 'CREATE' ? '#22c55e' : '#6366f1' }}>{h.action}</span></td>
-                          <td style={{ fontSize: 13 }}>{(h.details || '').split(' | ').map((p, j) => <div key={j} style={{ lineHeight: 1.6 }}>{p}</div>)}</td>
+                          <td>{renderHistoryDetails(h.details)}</td>
                           <td style={{ fontSize: 11, color: 'var(--text-muted)' }}>{h.performedBy}</td>
                         </tr>
                       ))}
@@ -295,7 +426,7 @@ export default function CityManager() {
         );
       })()}
 
-      {/* ─── Delivery Charges Modal ─── */}
+      {/* Delivery Charges Modal */}
       {deliveryModal && (
         <div className="modal-overlay" onClick={() => setDeliveryModal(null)}>
           <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 450 }}>

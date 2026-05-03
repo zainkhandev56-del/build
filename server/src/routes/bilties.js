@@ -93,7 +93,7 @@ router.get('/:id', async (req, res) => {
 // POST /api/bilties — Create bilty (accepts direct rent/labor override)
 router.post('/', async (req, res) => {
   try {
-    let { biltyNumber, biltyDate, cityId, partyId, itemId, itemName, quantity,
+    let { biltyNumber, biltyDate, cityId, partyId, itemId, itemName, quantity, weightQty,
           rent, labor, biltyCharges, tt, advance, commission, subCity, voucherId,
           senderName, isFree, isPaid } = req.body;
 
@@ -144,6 +144,7 @@ router.post('/', async (req, res) => {
         partyId: parseInt(partyId),
         itemId: parseInt(itemId),
         quantity: qty,
+        weightQty: parseInt(weightQty) || 0,
         rent: finalRent,
         labor: finalLabor,
         biltyCharges: parseInt(biltyCharges) || 0,

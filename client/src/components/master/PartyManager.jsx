@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { partiesAPI, citiesAPI, itemsAPI, subItemsAPI } from '../../services/api';
+import { partiesAPI, citiesAPI, itemsAPI, subItemsAPI, ratesAPI } from '../../services/api';
 import { Save, Plus, Search, X, Edit, MapPin, CheckCircle, History, Clock, User, Users, ArrowUpDown, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -16,6 +16,7 @@ export default function PartyManager() {
   const [selectedCity, setSelectedCity] = useState(null);
   const [allParties, setAllParties] = useState([]);
   const [availableSubItems, setAvailableSubItems] = useState([]);
+  const [generalRates, setGeneralRates] = useState([]);
 
   // Sort
   const [sortBy, setSortBy] = useState('name-asc');
@@ -49,6 +50,15 @@ export default function PartyManager() {
       setFormData(f => ({ ...f, subItemId: '' }));
     }
   }, [formData.itemId]);
+
+  // Load general rates when city is selected
+  useEffect(() => {
+    if (selectedCity) {
+      ratesAPI.listGeneral({ cityId: selectedCity }).then(res => setGeneralRates(res.data || []));
+    } else {
+      setGeneralRates([]);
+    }
+  }, [selectedCity]);
 
   // Get parties for selected city
   const cityParties = useMemo(() => {
@@ -341,92 +351,166 @@ export default function PartyManager() {
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{group.parties.length} parties</span>
                   </div>
 
-                  {/* Party Cards */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {group.parties.map(p => (
-                      <div key={p.id} style={{
-                        padding: '16px 20px', borderRadius: 12,
-                        border: p.partyType === 'SENDER' ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(245,158,11,0.25)',
-                        background: p.partyType === 'SENDER'
-                          ? 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))'
-                          : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
-                        transition: 'all 0.2s',
-                      }}>
-                        {/* Top row: Name + Type badge + Item + Actions */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{
-                              width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.15)' : 'rgba(245,158,11,0.15)',
-                              color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
-                              fontWeight: 800, fontSize: 16,
-                            }}>
-                              {p.name.charAt(0).toUpperCase()}
-                            </div>
-                            <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
-                            <span style={{
-                              padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700,
-                              background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.2)' : 'rgba(245,158,11,0.2)',
-                              color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
-                            }}>
-                              {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
-                            </span>
-                            {p.item && (
-                              <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>
-                                {p.item.name}
-                              </span>
-                            )}
-                            {p.subItem && (
-                              <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>
-                                {p.subItem.name}
-                              </span>
-                            )}
-                            {p.ttEnabled && (
-                              <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
-                                <Zap size={11} /> TT
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
-                            <button className="btn-secondary btn-sm" onClick={() => handleEditClick(p)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                              <Edit size={12} /> Edit
-                            </button>
-                          </div>
-                        </div>
+                  {/* Party Cards — split into Specific and General */}
+                  {(() => {
+                    const specificParties = group.parties.filter(p => p.rent > 0 || p.labor > 0);
+                    const generalParties = group.parties.filter(p => !p.rent && !p.labor);
 
-                        {/* Rate details bar — colorful */}
-                        {(p.rent > 0 || p.labor > 0 || p.biltyCharges > 0 || p.tt > 0) && (
-                          <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
-                            {p.rent > 0 && (
-                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
-                                <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
-                                <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {p.rent}</div>
+                    const renderPartyCard = (p, isGeneral) => {
+                      const generalRate = isGeneral ? generalRates.find(gr => String(gr.itemId) === String(p.itemId)) : null;
+                      return (
+                        <div key={p.id} style={{
+                          padding: '16px 20px', borderRadius: 12,
+                          border: p.partyType === 'SENDER' ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(245,158,11,0.25)',
+                          background: p.partyType === 'SENDER'
+                            ? 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))'
+                            : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
+                          transition: 'all 0.2s',
+                        }}>
+                          {/* Top row: Name + Type badge + Item + Actions */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                              <div style={{
+                                width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.15)' : 'rgba(245,158,11,0.15)',
+                                color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
+                                fontWeight: 800, fontSize: 16,
+                              }}>
+                                {p.name.charAt(0).toUpperCase()}
                               </div>
-                            )}
-                            {p.labor > 0 && (
-                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
-                                <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
-                                <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {p.labor}</div>
-                              </div>
-                            )}
-                            {p.biltyCharges > 0 && (
-                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
-                                <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
-                                <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
-                              </div>
-                            )}
-                            {p.tt > 0 && (
-                              <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
-                                <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
-                                <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
-                              </div>
-                            )}
+                              <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
+                              <span style={{
+                                padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700,
+                                background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.2)' : 'rgba(245,158,11,0.2)',
+                                color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
+                              }}>
+                                {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
+                              </span>
+                              {p.item && (
+                                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>
+                                  {p.item.name}
+                                </span>
+                              )}
+                              {p.subItem && (
+                                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>
+                                  {p.subItem.name}
+                                </span>
+                              )}
+                              {p.ttEnabled && (
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
+                                  <Zap size={11} /> TT
+                                </span>
+                              )}
+                              {/* Specific / General badge */}
+                              <span style={{
+                                padding: '4px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700,
+                                background: isGeneral ? 'rgba(99,102,241,0.12)' : 'rgba(245,158,11,0.12)',
+                                color: isGeneral ? '#6366f1' : '#f59e0b',
+                              }}>
+                                {isGeneral ? 'General' : 'Specific'}
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
+                              <button className="btn-secondary btn-sm" onClick={() => handleEditClick(p)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                                <Edit size={12} /> Edit
+                              </button>
+                            </div>
                           </div>
+
+                          {/* Rate details bar — for specific parties */}
+                          {!isGeneral && (p.rent > 0 || p.labor > 0 || p.biltyCharges > 0 || p.tt > 0) && (
+                            <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
+                              {p.rent > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {p.rent}</div>
+                                </div>
+                              )}
+                              {p.labor > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {p.labor}</div>
+                                </div>
+                              )}
+                              {p.biltyCharges > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
+                                </div>
+                              )}
+                              {p.tt > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* General rate display — for general parties */}
+                          {isGeneral && generalRate && (
+                            <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.04), rgba(156,163,175,0.06))', border: '1px dashed rgba(99,102,241,0.18)' }}>
+                              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', fontWeight: 600, display: 'flex', alignItems: 'center', marginRight: 8 }}>General Rate</div>
+                              {generalRate.rent > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)' }}>
+                                  <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600, fontStyle: 'italic' }}>Rent</div>
+                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#a5b4fc', fontStyle: 'italic' }}>Rs {generalRate.rent}</div>
+                                </div>
+                              )}
+                              {generalRate.labor > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.06)' }}>
+                                  <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600, fontStyle: 'italic' }}>Labor</div>
+                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#7dd3fc', fontStyle: 'italic' }}>Rs {generalRate.labor}</div>
+                                </div>
+                              )}
+                              {(p.biltyCharges > 0) && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.06)' }}>
+                                  <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600, fontStyle: 'italic' }}>Bilty Chg</div>
+                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#fcd34d', fontStyle: 'italic' }}>Rs {p.biltyCharges}</div>
+                                </div>
+                              )}
+                              {p.tt > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.06)' }}>
+                                  <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600, fontStyle: 'italic' }}>TT</div>
+                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#86efac', fontStyle: 'italic' }}>Rs {p.tt}</div>
+                                </div>
+                              )}
+                              {!generalRate.rent && !generalRate.labor && (
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', alignSelf: 'center' }}>No general rate set</div>
+                              )}
+                            </div>
+                          )}
+                          {isGeneral && !generalRate && (
+                            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', padding: '6px 12px' }}>
+                              Uses general rate (not configured yet)
+                            </div>
+                          )}
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {specificParties.length > 0 && (
+                          <>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#f59e0b', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', fontSize: 11 }}>Specific Rates ({specificParties.length})</span>
+                            </div>
+                            {specificParties.map(p => renderPartyCard(p, false))}
+                          </>
+                        )}
+                        {generalParties.length > 0 && (
+                          <>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#6366f1', padding: '4px 0', marginTop: specificParties.length > 0 ? 8 : 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(99,102,241,0.12)', fontSize: 11 }}>General Rates ({generalParties.length})</span>
+                            </div>
+                            {generalParties.map(p => renderPartyCard(p, true))}
+                          </>
                         )}
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>

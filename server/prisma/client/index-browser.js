@@ -177,7 +177,8 @@ exports.Prisma.GeneralRateScalarFieldEnum = {
   rentRate: 'rentRate',
   laborRate: 'laborRate',
   biltyCharges: 'biltyCharges',
-  tt: 'tt'
+  tt: 'tt',
+  subItemId: 'subItemId'
 };
 
 exports.Prisma.RateHistoryScalarFieldEnum = {
@@ -226,6 +227,7 @@ exports.Prisma.BiltyScalarFieldEnum = {
   subCity: 'subCity',
   senderName: 'senderName',
   quantity: 'quantity',
+  weightQty: 'weightQty',
   rent: 'rent',
   labor: 'labor',
   biltyCharges: 'biltyCharges',

@@ -2118,10 +2118,12 @@ export namespace Prisma {
 
   export type SubItemCountOutputType = {
     parties: number
+    generalRates: number
   }
 
   export type SubItemCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     parties?: boolean | SubItemCountOutputTypeCountPartiesArgs
+    generalRates?: boolean | SubItemCountOutputTypeCountGeneralRatesArgs
   }
 
   // Custom InputTypes
@@ -2140,6 +2142,13 @@ export namespace Prisma {
    */
   export type SubItemCountOutputTypeCountPartiesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: PartyWhereInput
+  }
+
+  /**
+   * SubItemCountOutputType without action
+   */
+  export type SubItemCountOutputTypeCountGeneralRatesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: GeneralRateWhereInput
   }
 
 
@@ -6614,6 +6623,7 @@ export namespace Prisma {
     createdAt?: boolean
     item?: boolean | ItemDefaultArgs<ExtArgs>
     parties?: boolean | SubItem$partiesArgs<ExtArgs>
+    generalRates?: boolean | SubItem$generalRatesArgs<ExtArgs>
     _count?: boolean | SubItemCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["subItem"]>
 
@@ -6637,6 +6647,7 @@ export namespace Prisma {
   export type SubItemInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     item?: boolean | ItemDefaultArgs<ExtArgs>
     parties?: boolean | SubItem$partiesArgs<ExtArgs>
+    generalRates?: boolean | SubItem$generalRatesArgs<ExtArgs>
     _count?: boolean | SubItemCountOutputTypeDefaultArgs<ExtArgs>
   }
   export type SubItemIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -6648,6 +6659,7 @@ export namespace Prisma {
     objects: {
       item: Prisma.$ItemPayload<ExtArgs>
       parties: Prisma.$PartyPayload<ExtArgs>[]
+      generalRates: Prisma.$GeneralRatePayload<ExtArgs>[]
     }
     scalars: $Extensions.GetPayloadResult<{
       id: number
@@ -7021,6 +7033,7 @@ export namespace Prisma {
     readonly [Symbol.toStringTag]: "PrismaPromise"
     item<T extends ItemDefaultArgs<ExtArgs> = {}>(args?: Subset<T, ItemDefaultArgs<ExtArgs>>): Prisma__ItemClient<$Result.GetResult<Prisma.$ItemPayload<ExtArgs>, T, "findUniqueOrThrow"> | Null, Null, ExtArgs>
     parties<T extends SubItem$partiesArgs<ExtArgs> = {}>(args?: Subset<T, SubItem$partiesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PartyPayload<ExtArgs>, T, "findMany"> | Null>
+    generalRates<T extends SubItem$generalRatesArgs<ExtArgs> = {}>(args?: Subset<T, SubItem$generalRatesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GeneralRatePayload<ExtArgs>, T, "findMany"> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -7391,6 +7404,26 @@ export namespace Prisma {
   }
 
   /**
+   * SubItem.generalRates
+   */
+  export type SubItem$generalRatesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GeneralRate
+     */
+    select?: GeneralRateSelect<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GeneralRateInclude<ExtArgs> | null
+    where?: GeneralRateWhereInput
+    orderBy?: GeneralRateOrderByWithRelationInput | GeneralRateOrderByWithRelationInput[]
+    cursor?: GeneralRateWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: GeneralRateScalarFieldEnum | GeneralRateScalarFieldEnum[]
+  }
+
+  /**
    * SubItem without action
    */
   export type SubItemDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -7425,6 +7458,7 @@ export namespace Prisma {
     laborRate: number | null
     biltyCharges: number | null
     tt: number | null
+    subItemId: number | null
   }
 
   export type GeneralRateSumAggregateOutputType = {
@@ -7435,6 +7469,7 @@ export namespace Prisma {
     laborRate: number | null
     biltyCharges: number | null
     tt: number | null
+    subItemId: number | null
   }
 
   export type GeneralRateMinAggregateOutputType = {
@@ -7445,6 +7480,7 @@ export namespace Prisma {
     laborRate: number | null
     biltyCharges: number | null
     tt: number | null
+    subItemId: number | null
   }
 
   export type GeneralRateMaxAggregateOutputType = {
@@ -7455,6 +7491,7 @@ export namespace Prisma {
     laborRate: number | null
     biltyCharges: number | null
     tt: number | null
+    subItemId: number | null
   }
 
   export type GeneralRateCountAggregateOutputType = {
@@ -7465,6 +7502,7 @@ export namespace Prisma {
     laborRate: number
     biltyCharges: number
     tt: number
+    subItemId: number
     _all: number
   }
 
@@ -7477,6 +7515,7 @@ export namespace Prisma {
     laborRate?: true
     biltyCharges?: true
     tt?: true
+    subItemId?: true
   }
 
   export type GeneralRateSumAggregateInputType = {
@@ -7487,6 +7526,7 @@ export namespace Prisma {
     laborRate?: true
     biltyCharges?: true
     tt?: true
+    subItemId?: true
   }
 
   export type GeneralRateMinAggregateInputType = {
@@ -7497,6 +7537,7 @@ export namespace Prisma {
     laborRate?: true
     biltyCharges?: true
     tt?: true
+    subItemId?: true
   }
 
   export type GeneralRateMaxAggregateInputType = {
@@ -7507,6 +7548,7 @@ export namespace Prisma {
     laborRate?: true
     biltyCharges?: true
     tt?: true
+    subItemId?: true
   }
 
   export type GeneralRateCountAggregateInputType = {
@@ -7517,6 +7559,7 @@ export namespace Prisma {
     laborRate?: true
     biltyCharges?: true
     tt?: true
+    subItemId?: true
     _all?: true
   }
 
@@ -7614,6 +7657,7 @@ export namespace Prisma {
     laborRate: number
     biltyCharges: number
     tt: number
+    subItemId: number | null
     _count: GeneralRateCountAggregateOutputType | null
     _avg: GeneralRateAvgAggregateOutputType | null
     _sum: GeneralRateSumAggregateOutputType | null
@@ -7643,8 +7687,10 @@ export namespace Prisma {
     laborRate?: boolean
     biltyCharges?: boolean
     tt?: boolean
+    subItemId?: boolean
     city?: boolean | CityDefaultArgs<ExtArgs>
     item?: boolean | ItemDefaultArgs<ExtArgs>
+    subItem?: boolean | GeneralRate$subItemArgs<ExtArgs>
   }, ExtArgs["result"]["generalRate"]>
 
   export type GeneralRateSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
@@ -7655,8 +7701,10 @@ export namespace Prisma {
     laborRate?: boolean
     biltyCharges?: boolean
     tt?: boolean
+    subItemId?: boolean
     city?: boolean | CityDefaultArgs<ExtArgs>
     item?: boolean | ItemDefaultArgs<ExtArgs>
+    subItem?: boolean | GeneralRate$subItemArgs<ExtArgs>
   }, ExtArgs["result"]["generalRate"]>
 
   export type GeneralRateSelectScalar = {
@@ -7667,15 +7715,18 @@ export namespace Prisma {
     laborRate?: boolean
     biltyCharges?: boolean
     tt?: boolean
+    subItemId?: boolean
   }
 
   export type GeneralRateInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     city?: boolean | CityDefaultArgs<ExtArgs>
     item?: boolean | ItemDefaultArgs<ExtArgs>
+    subItem?: boolean | GeneralRate$subItemArgs<ExtArgs>
   }
   export type GeneralRateIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     city?: boolean | CityDefaultArgs<ExtArgs>
     item?: boolean | ItemDefaultArgs<ExtArgs>
+    subItem?: boolean | GeneralRate$subItemArgs<ExtArgs>
   }
 
   export type $GeneralRatePayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -7683,6 +7734,7 @@ export namespace Prisma {
     objects: {
       city: Prisma.$CityPayload<ExtArgs>
       item: Prisma.$ItemPayload<ExtArgs>
+      subItem: Prisma.$SubItemPayload<ExtArgs> | null
     }
     scalars: $Extensions.GetPayloadResult<{
       id: number
@@ -7692,6 +7744,7 @@ export namespace Prisma {
       laborRate: number
       biltyCharges: number
       tt: number
+      subItemId: number | null
     }, ExtArgs["result"]["generalRate"]>
     composites: {}
   }
@@ -8058,6 +8111,7 @@ export namespace Prisma {
     readonly [Symbol.toStringTag]: "PrismaPromise"
     city<T extends CityDefaultArgs<ExtArgs> = {}>(args?: Subset<T, CityDefaultArgs<ExtArgs>>): Prisma__CityClient<$Result.GetResult<Prisma.$CityPayload<ExtArgs>, T, "findUniqueOrThrow"> | Null, Null, ExtArgs>
     item<T extends ItemDefaultArgs<ExtArgs> = {}>(args?: Subset<T, ItemDefaultArgs<ExtArgs>>): Prisma__ItemClient<$Result.GetResult<Prisma.$ItemPayload<ExtArgs>, T, "findUniqueOrThrow"> | Null, Null, ExtArgs>
+    subItem<T extends GeneralRate$subItemArgs<ExtArgs> = {}>(args?: Subset<T, GeneralRate$subItemArgs<ExtArgs>>): Prisma__SubItemClient<$Result.GetResult<Prisma.$SubItemPayload<ExtArgs>, T, "findUniqueOrThrow"> | null, null, ExtArgs>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -8094,6 +8148,7 @@ export namespace Prisma {
     readonly laborRate: FieldRef<"GeneralRate", 'Int'>
     readonly biltyCharges: FieldRef<"GeneralRate", 'Int'>
     readonly tt: FieldRef<"GeneralRate", 'Int'>
+    readonly subItemId: FieldRef<"GeneralRate", 'Int'>
   }
     
 
@@ -8407,6 +8462,21 @@ export namespace Prisma {
      * Filter which GeneralRates to delete
      */
     where?: GeneralRateWhereInput
+  }
+
+  /**
+   * GeneralRate.subItem
+   */
+  export type GeneralRate$subItemArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the SubItem
+     */
+    select?: SubItemSelect<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubItemInclude<ExtArgs> | null
+    where?: SubItemWhereInput
   }
 
   /**
@@ -10714,6 +10784,7 @@ export namespace Prisma {
     partyId: number | null
     itemId: number | null
     quantity: number | null
+    weightQty: number | null
     rent: number | null
     labor: number | null
     biltyCharges: number | null
@@ -10729,6 +10800,7 @@ export namespace Prisma {
     partyId: number | null
     itemId: number | null
     quantity: number | null
+    weightQty: number | null
     rent: number | null
     labor: number | null
     biltyCharges: number | null
@@ -10748,6 +10820,7 @@ export namespace Prisma {
     subCity: string | null
     senderName: string | null
     quantity: number | null
+    weightQty: number | null
     rent: number | null
     labor: number | null
     biltyCharges: number | null
@@ -10772,6 +10845,7 @@ export namespace Prisma {
     subCity: string | null
     senderName: string | null
     quantity: number | null
+    weightQty: number | null
     rent: number | null
     labor: number | null
     biltyCharges: number | null
@@ -10796,6 +10870,7 @@ export namespace Prisma {
     subCity: number
     senderName: number
     quantity: number
+    weightQty: number
     rent: number
     labor: number
     biltyCharges: number
@@ -10818,6 +10893,7 @@ export namespace Prisma {
     partyId?: true
     itemId?: true
     quantity?: true
+    weightQty?: true
     rent?: true
     labor?: true
     biltyCharges?: true
@@ -10833,6 +10909,7 @@ export namespace Prisma {
     partyId?: true
     itemId?: true
     quantity?: true
+    weightQty?: true
     rent?: true
     labor?: true
     biltyCharges?: true
@@ -10852,6 +10929,7 @@ export namespace Prisma {
     subCity?: true
     senderName?: true
     quantity?: true
+    weightQty?: true
     rent?: true
     labor?: true
     biltyCharges?: true
@@ -10876,6 +10954,7 @@ export namespace Prisma {
     subCity?: true
     senderName?: true
     quantity?: true
+    weightQty?: true
     rent?: true
     labor?: true
     biltyCharges?: true
@@ -10900,6 +10979,7 @@ export namespace Prisma {
     subCity?: true
     senderName?: true
     quantity?: true
+    weightQty?: true
     rent?: true
     labor?: true
     biltyCharges?: true
@@ -11011,6 +11091,7 @@ export namespace Prisma {
     subCity: string | null
     senderName: string | null
     quantity: number
+    weightQty: number
     rent: number
     labor: number
     biltyCharges: number
@@ -11054,6 +11135,7 @@ export namespace Prisma {
     subCity?: boolean
     senderName?: boolean
     quantity?: boolean
+    weightQty?: boolean
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
@@ -11082,6 +11164,7 @@ export namespace Prisma {
     subCity?: boolean
     senderName?: boolean
     quantity?: boolean
+    weightQty?: boolean
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
@@ -11110,6 +11193,7 @@ export namespace Prisma {
     subCity?: boolean
     senderName?: boolean
     quantity?: boolean
+    weightQty?: boolean
     rent?: boolean
     labor?: boolean
     biltyCharges?: boolean
@@ -11155,6 +11239,7 @@ export namespace Prisma {
       subCity: string | null
       senderName: string | null
       quantity: number
+      weightQty: number
       rent: number
       labor: number
       biltyCharges: number
@@ -11573,6 +11658,7 @@ export namespace Prisma {
     readonly subCity: FieldRef<"Bilty", 'String'>
     readonly senderName: FieldRef<"Bilty", 'String'>
     readonly quantity: FieldRef<"Bilty", 'Int'>
+    readonly weightQty: FieldRef<"Bilty", 'Int'>
     readonly rent: FieldRef<"Bilty", 'Int'>
     readonly labor: FieldRef<"Bilty", 'Int'>
     readonly biltyCharges: FieldRef<"Bilty", 'Int'>
@@ -16807,7 +16893,8 @@ export namespace Prisma {
     rentRate: 'rentRate',
     laborRate: 'laborRate',
     biltyCharges: 'biltyCharges',
-    tt: 'tt'
+    tt: 'tt',
+    subItemId: 'subItemId'
   };
 
   export type GeneralRateScalarFieldEnum = (typeof GeneralRateScalarFieldEnum)[keyof typeof GeneralRateScalarFieldEnum]
@@ -16865,6 +16952,7 @@ export namespace Prisma {
     subCity: 'subCity',
     senderName: 'senderName',
     quantity: 'quantity',
+    weightQty: 'weightQty',
     rent: 'rent',
     labor: 'labor',
     biltyCharges: 'biltyCharges',
@@ -17327,6 +17415,7 @@ export namespace Prisma {
     createdAt?: DateTimeFilter<"SubItem"> | Date | string
     item?: XOR<ItemRelationFilter, ItemWhereInput>
     parties?: PartyListRelationFilter
+    generalRates?: GeneralRateListRelationFilter
   }
 
   export type SubItemOrderByWithRelationInput = {
@@ -17337,6 +17426,7 @@ export namespace Prisma {
     createdAt?: SortOrder
     item?: ItemOrderByWithRelationInput
     parties?: PartyOrderByRelationAggregateInput
+    generalRates?: GeneralRateOrderByRelationAggregateInput
   }
 
   export type SubItemWhereUniqueInput = Prisma.AtLeast<{
@@ -17350,6 +17440,7 @@ export namespace Prisma {
     createdAt?: DateTimeFilter<"SubItem"> | Date | string
     item?: XOR<ItemRelationFilter, ItemWhereInput>
     parties?: PartyListRelationFilter
+    generalRates?: GeneralRateListRelationFilter
   }, "id">
 
   export type SubItemOrderByWithAggregationInput = {
@@ -17387,8 +17478,10 @@ export namespace Prisma {
     laborRate?: IntFilter<"GeneralRate"> | number
     biltyCharges?: IntFilter<"GeneralRate"> | number
     tt?: IntFilter<"GeneralRate"> | number
+    subItemId?: IntNullableFilter<"GeneralRate"> | number | null
     city?: XOR<CityRelationFilter, CityWhereInput>
     item?: XOR<ItemRelationFilter, ItemWhereInput>
+    subItem?: XOR<SubItemNullableRelationFilter, SubItemWhereInput> | null
   }
 
   export type GeneralRateOrderByWithRelationInput = {
@@ -17399,8 +17492,10 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrderInput | SortOrder
     city?: CityOrderByWithRelationInput
     item?: ItemOrderByWithRelationInput
+    subItem?: SubItemOrderByWithRelationInput
   }
 
   export type GeneralRateWhereUniqueInput = Prisma.AtLeast<{
@@ -17415,8 +17510,10 @@ export namespace Prisma {
     laborRate?: IntFilter<"GeneralRate"> | number
     biltyCharges?: IntFilter<"GeneralRate"> | number
     tt?: IntFilter<"GeneralRate"> | number
+    subItemId?: IntNullableFilter<"GeneralRate"> | number | null
     city?: XOR<CityRelationFilter, CityWhereInput>
     item?: XOR<ItemRelationFilter, ItemWhereInput>
+    subItem?: XOR<SubItemNullableRelationFilter, SubItemWhereInput> | null
   }, "id" | "cityId_itemId">
 
   export type GeneralRateOrderByWithAggregationInput = {
@@ -17427,6 +17524,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrderInput | SortOrder
     _count?: GeneralRateCountOrderByAggregateInput
     _avg?: GeneralRateAvgOrderByAggregateInput
     _max?: GeneralRateMaxOrderByAggregateInput
@@ -17445,6 +17543,7 @@ export namespace Prisma {
     laborRate?: IntWithAggregatesFilter<"GeneralRate"> | number
     biltyCharges?: IntWithAggregatesFilter<"GeneralRate"> | number
     tt?: IntWithAggregatesFilter<"GeneralRate"> | number
+    subItemId?: IntNullableWithAggregatesFilter<"GeneralRate"> | number | null
   }
 
   export type RateHistoryWhereInput = {
@@ -17676,6 +17775,7 @@ export namespace Prisma {
     subCity?: StringNullableFilter<"Bilty"> | string | null
     senderName?: StringNullableFilter<"Bilty"> | string | null
     quantity?: IntFilter<"Bilty"> | number
+    weightQty?: IntFilter<"Bilty"> | number
     rent?: IntFilter<"Bilty"> | number
     labor?: IntFilter<"Bilty"> | number
     biltyCharges?: IntFilter<"Bilty"> | number
@@ -17704,6 +17804,7 @@ export namespace Prisma {
     subCity?: SortOrderInput | SortOrder
     senderName?: SortOrderInput | SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -17735,6 +17836,7 @@ export namespace Prisma {
     subCity?: StringNullableFilter<"Bilty"> | string | null
     senderName?: StringNullableFilter<"Bilty"> | string | null
     quantity?: IntFilter<"Bilty"> | number
+    weightQty?: IntFilter<"Bilty"> | number
     rent?: IntFilter<"Bilty"> | number
     labor?: IntFilter<"Bilty"> | number
     biltyCharges?: IntFilter<"Bilty"> | number
@@ -17763,6 +17865,7 @@ export namespace Prisma {
     subCity?: SortOrderInput | SortOrder
     senderName?: SortOrderInput | SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -17795,6 +17898,7 @@ export namespace Prisma {
     subCity?: StringNullableWithAggregatesFilter<"Bilty"> | string | null
     senderName?: StringNullableWithAggregatesFilter<"Bilty"> | string | null
     quantity?: IntWithAggregatesFilter<"Bilty"> | number
+    weightQty?: IntWithAggregatesFilter<"Bilty"> | number
     rent?: IntWithAggregatesFilter<"Bilty"> | number
     labor?: IntWithAggregatesFilter<"Bilty"> | number
     biltyCharges?: IntWithAggregatesFilter<"Bilty"> | number
@@ -18452,6 +18556,7 @@ export namespace Prisma {
     createdAt?: Date | string
     item: ItemCreateNestedOneWithoutSubItemsInput
     parties?: PartyCreateNestedManyWithoutSubItemInput
+    generalRates?: GeneralRateCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemUncheckedCreateInput = {
@@ -18461,6 +18566,7 @@ export namespace Prisma {
     isActive?: boolean
     createdAt?: Date | string
     parties?: PartyUncheckedCreateNestedManyWithoutSubItemInput
+    generalRates?: GeneralRateUncheckedCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemUpdateInput = {
@@ -18469,6 +18575,7 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     item?: ItemUpdateOneRequiredWithoutSubItemsNestedInput
     parties?: PartyUpdateManyWithoutSubItemNestedInput
+    generalRates?: GeneralRateUpdateManyWithoutSubItemNestedInput
   }
 
   export type SubItemUncheckedUpdateInput = {
@@ -18478,6 +18585,7 @@ export namespace Prisma {
     isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     parties?: PartyUncheckedUpdateManyWithoutSubItemNestedInput
+    generalRates?: GeneralRateUncheckedUpdateManyWithoutSubItemNestedInput
   }
 
   export type SubItemCreateManyInput = {
@@ -18509,6 +18617,7 @@ export namespace Prisma {
     tt?: number
     city: CityCreateNestedOneWithoutGeneralRatesInput
     item: ItemCreateNestedOneWithoutGeneralRatesInput
+    subItem?: SubItemCreateNestedOneWithoutGeneralRatesInput
   }
 
   export type GeneralRateUncheckedCreateInput = {
@@ -18519,6 +18628,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type GeneralRateUpdateInput = {
@@ -18528,6 +18638,7 @@ export namespace Prisma {
     tt?: IntFieldUpdateOperationsInput | number
     city?: CityUpdateOneRequiredWithoutGeneralRatesNestedInput
     item?: ItemUpdateOneRequiredWithoutGeneralRatesNestedInput
+    subItem?: SubItemUpdateOneWithoutGeneralRatesNestedInput
   }
 
   export type GeneralRateUncheckedUpdateInput = {
@@ -18538,6 +18649,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type GeneralRateCreateManyInput = {
@@ -18548,6 +18660,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type GeneralRateUpdateManyMutationInput = {
@@ -18565,6 +18678,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type RateHistoryCreateInput = {
@@ -18818,6 +18932,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -18846,6 +18961,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -18865,6 +18981,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -18893,6 +19010,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -18917,6 +19035,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -18936,6 +19055,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -18960,6 +19080,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -19706,6 +19827,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrder
   }
 
   export type GeneralRateAvgOrderByAggregateInput = {
@@ -19716,6 +19838,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrder
   }
 
   export type GeneralRateMaxOrderByAggregateInput = {
@@ -19726,6 +19849,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrder
   }
 
   export type GeneralRateMinOrderByAggregateInput = {
@@ -19736,6 +19860,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrder
   }
 
   export type GeneralRateSumOrderByAggregateInput = {
@@ -19746,6 +19871,7 @@ export namespace Prisma {
     laborRate?: SortOrder
     biltyCharges?: SortOrder
     tt?: SortOrder
+    subItemId?: SortOrder
   }
 
   export type RateHistoryCountOrderByAggregateInput = {
@@ -19985,6 +20111,7 @@ export namespace Prisma {
     subCity?: SortOrder
     senderName?: SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -20005,6 +20132,7 @@ export namespace Prisma {
     partyId?: SortOrder
     itemId?: SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -20024,6 +20152,7 @@ export namespace Prisma {
     subCity?: SortOrder
     senderName?: SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -20048,6 +20177,7 @@ export namespace Prisma {
     subCity?: SortOrder
     senderName?: SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -20068,6 +20198,7 @@ export namespace Prisma {
     partyId?: SortOrder
     itemId?: SortOrder
     quantity?: SortOrder
+    weightQty?: SortOrder
     rent?: SortOrder
     labor?: SortOrder
     biltyCharges?: SortOrder
@@ -20826,11 +20957,25 @@ export namespace Prisma {
     connect?: PartyWhereUniqueInput | PartyWhereUniqueInput[]
   }
 
+  export type GeneralRateCreateNestedManyWithoutSubItemInput = {
+    create?: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput> | GeneralRateCreateWithoutSubItemInput[] | GeneralRateUncheckedCreateWithoutSubItemInput[]
+    connectOrCreate?: GeneralRateCreateOrConnectWithoutSubItemInput | GeneralRateCreateOrConnectWithoutSubItemInput[]
+    createMany?: GeneralRateCreateManySubItemInputEnvelope
+    connect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+  }
+
   export type PartyUncheckedCreateNestedManyWithoutSubItemInput = {
     create?: XOR<PartyCreateWithoutSubItemInput, PartyUncheckedCreateWithoutSubItemInput> | PartyCreateWithoutSubItemInput[] | PartyUncheckedCreateWithoutSubItemInput[]
     connectOrCreate?: PartyCreateOrConnectWithoutSubItemInput | PartyCreateOrConnectWithoutSubItemInput[]
     createMany?: PartyCreateManySubItemInputEnvelope
     connect?: PartyWhereUniqueInput | PartyWhereUniqueInput[]
+  }
+
+  export type GeneralRateUncheckedCreateNestedManyWithoutSubItemInput = {
+    create?: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput> | GeneralRateCreateWithoutSubItemInput[] | GeneralRateUncheckedCreateWithoutSubItemInput[]
+    connectOrCreate?: GeneralRateCreateOrConnectWithoutSubItemInput | GeneralRateCreateOrConnectWithoutSubItemInput[]
+    createMany?: GeneralRateCreateManySubItemInputEnvelope
+    connect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
   }
 
   export type ItemUpdateOneRequiredWithoutSubItemsNestedInput = {
@@ -20855,6 +21000,20 @@ export namespace Prisma {
     deleteMany?: PartyScalarWhereInput | PartyScalarWhereInput[]
   }
 
+  export type GeneralRateUpdateManyWithoutSubItemNestedInput = {
+    create?: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput> | GeneralRateCreateWithoutSubItemInput[] | GeneralRateUncheckedCreateWithoutSubItemInput[]
+    connectOrCreate?: GeneralRateCreateOrConnectWithoutSubItemInput | GeneralRateCreateOrConnectWithoutSubItemInput[]
+    upsert?: GeneralRateUpsertWithWhereUniqueWithoutSubItemInput | GeneralRateUpsertWithWhereUniqueWithoutSubItemInput[]
+    createMany?: GeneralRateCreateManySubItemInputEnvelope
+    set?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    disconnect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    delete?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    connect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    update?: GeneralRateUpdateWithWhereUniqueWithoutSubItemInput | GeneralRateUpdateWithWhereUniqueWithoutSubItemInput[]
+    updateMany?: GeneralRateUpdateManyWithWhereWithoutSubItemInput | GeneralRateUpdateManyWithWhereWithoutSubItemInput[]
+    deleteMany?: GeneralRateScalarWhereInput | GeneralRateScalarWhereInput[]
+  }
+
   export type PartyUncheckedUpdateManyWithoutSubItemNestedInput = {
     create?: XOR<PartyCreateWithoutSubItemInput, PartyUncheckedCreateWithoutSubItemInput> | PartyCreateWithoutSubItemInput[] | PartyUncheckedCreateWithoutSubItemInput[]
     connectOrCreate?: PartyCreateOrConnectWithoutSubItemInput | PartyCreateOrConnectWithoutSubItemInput[]
@@ -20869,6 +21028,20 @@ export namespace Prisma {
     deleteMany?: PartyScalarWhereInput | PartyScalarWhereInput[]
   }
 
+  export type GeneralRateUncheckedUpdateManyWithoutSubItemNestedInput = {
+    create?: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput> | GeneralRateCreateWithoutSubItemInput[] | GeneralRateUncheckedCreateWithoutSubItemInput[]
+    connectOrCreate?: GeneralRateCreateOrConnectWithoutSubItemInput | GeneralRateCreateOrConnectWithoutSubItemInput[]
+    upsert?: GeneralRateUpsertWithWhereUniqueWithoutSubItemInput | GeneralRateUpsertWithWhereUniqueWithoutSubItemInput[]
+    createMany?: GeneralRateCreateManySubItemInputEnvelope
+    set?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    disconnect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    delete?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    connect?: GeneralRateWhereUniqueInput | GeneralRateWhereUniqueInput[]
+    update?: GeneralRateUpdateWithWhereUniqueWithoutSubItemInput | GeneralRateUpdateWithWhereUniqueWithoutSubItemInput[]
+    updateMany?: GeneralRateUpdateManyWithWhereWithoutSubItemInput | GeneralRateUpdateManyWithWhereWithoutSubItemInput[]
+    deleteMany?: GeneralRateScalarWhereInput | GeneralRateScalarWhereInput[]
+  }
+
   export type CityCreateNestedOneWithoutGeneralRatesInput = {
     create?: XOR<CityCreateWithoutGeneralRatesInput, CityUncheckedCreateWithoutGeneralRatesInput>
     connectOrCreate?: CityCreateOrConnectWithoutGeneralRatesInput
@@ -20879,6 +21052,12 @@ export namespace Prisma {
     create?: XOR<ItemCreateWithoutGeneralRatesInput, ItemUncheckedCreateWithoutGeneralRatesInput>
     connectOrCreate?: ItemCreateOrConnectWithoutGeneralRatesInput
     connect?: ItemWhereUniqueInput
+  }
+
+  export type SubItemCreateNestedOneWithoutGeneralRatesInput = {
+    create?: XOR<SubItemCreateWithoutGeneralRatesInput, SubItemUncheckedCreateWithoutGeneralRatesInput>
+    connectOrCreate?: SubItemCreateOrConnectWithoutGeneralRatesInput
+    connect?: SubItemWhereUniqueInput
   }
 
   export type CityUpdateOneRequiredWithoutGeneralRatesNestedInput = {
@@ -20895,6 +21074,16 @@ export namespace Prisma {
     upsert?: ItemUpsertWithoutGeneralRatesInput
     connect?: ItemWhereUniqueInput
     update?: XOR<XOR<ItemUpdateToOneWithWhereWithoutGeneralRatesInput, ItemUpdateWithoutGeneralRatesInput>, ItemUncheckedUpdateWithoutGeneralRatesInput>
+  }
+
+  export type SubItemUpdateOneWithoutGeneralRatesNestedInput = {
+    create?: XOR<SubItemCreateWithoutGeneralRatesInput, SubItemUncheckedCreateWithoutGeneralRatesInput>
+    connectOrCreate?: SubItemCreateOrConnectWithoutGeneralRatesInput
+    upsert?: SubItemUpsertWithoutGeneralRatesInput
+    disconnect?: SubItemWhereInput | boolean
+    delete?: SubItemWhereInput | boolean
+    connect?: SubItemWhereUniqueInput
+    update?: XOR<XOR<SubItemUpdateToOneWithWhereWithoutGeneralRatesInput, SubItemUpdateWithoutGeneralRatesInput>, SubItemUncheckedUpdateWithoutGeneralRatesInput>
   }
 
   export type ItemCreateNestedOneWithoutRateHistoryInput = {
@@ -21377,6 +21566,7 @@ export namespace Prisma {
     biltyCharges?: number
     tt?: number
     item: ItemCreateNestedOneWithoutGeneralRatesInput
+    subItem?: SubItemCreateNestedOneWithoutGeneralRatesInput
   }
 
   export type GeneralRateUncheckedCreateWithoutCityInput = {
@@ -21386,6 +21576,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type GeneralRateCreateOrConnectWithoutCityInput = {
@@ -21457,6 +21648,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -21483,6 +21675,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -21572,6 +21765,7 @@ export namespace Prisma {
     laborRate?: IntFilter<"GeneralRate"> | number
     biltyCharges?: IntFilter<"GeneralRate"> | number
     tt?: IntFilter<"GeneralRate"> | number
+    subItemId?: IntNullableFilter<"GeneralRate"> | number | null
   }
 
   export type VoucherUpsertWithWhereUniqueWithoutCityInput = {
@@ -21645,6 +21839,7 @@ export namespace Prisma {
     subCity?: StringNullableFilter<"Bilty"> | string | null
     senderName?: StringNullableFilter<"Bilty"> | string | null
     quantity?: IntFilter<"Bilty"> | number
+    weightQty?: IntFilter<"Bilty"> | number
     rent?: IntFilter<"Bilty"> | number
     labor?: IntFilter<"Bilty"> | number
     biltyCharges?: IntFilter<"Bilty"> | number
@@ -21758,6 +21953,7 @@ export namespace Prisma {
     isActive?: boolean
     createdAt?: Date | string
     item: ItemCreateNestedOneWithoutSubItemsInput
+    generalRates?: GeneralRateCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemUncheckedCreateWithoutPartiesInput = {
@@ -21766,6 +21962,7 @@ export namespace Prisma {
     itemId: number
     isActive?: boolean
     createdAt?: Date | string
+    generalRates?: GeneralRateUncheckedCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemCreateOrConnectWithoutPartiesInput = {
@@ -21779,6 +21976,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -21805,6 +22003,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -21915,6 +22114,7 @@ export namespace Prisma {
     isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     item?: ItemUpdateOneRequiredWithoutSubItemsNestedInput
+    generalRates?: GeneralRateUpdateManyWithoutSubItemNestedInput
   }
 
   export type SubItemUncheckedUpdateWithoutPartiesInput = {
@@ -21923,6 +22123,7 @@ export namespace Prisma {
     itemId?: IntFieldUpdateOperationsInput | number
     isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    generalRates?: GeneralRateUncheckedUpdateManyWithoutSubItemNestedInput
   }
 
   export type BiltyUpsertWithWhereUniqueWithoutPartyInput = {
@@ -21947,6 +22148,7 @@ export namespace Prisma {
     biltyCharges?: number
     tt?: number
     city: CityCreateNestedOneWithoutGeneralRatesInput
+    subItem?: SubItemCreateNestedOneWithoutGeneralRatesInput
   }
 
   export type GeneralRateUncheckedCreateWithoutItemInput = {
@@ -21956,6 +22158,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type GeneralRateCreateOrConnectWithoutItemInput = {
@@ -21973,6 +22176,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -21999,6 +22203,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -22098,6 +22303,7 @@ export namespace Prisma {
     isActive?: boolean
     createdAt?: Date | string
     parties?: PartyCreateNestedManyWithoutSubItemInput
+    generalRates?: GeneralRateCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemUncheckedCreateWithoutItemInput = {
@@ -22106,6 +22312,7 @@ export namespace Prisma {
     isActive?: boolean
     createdAt?: Date | string
     parties?: PartyUncheckedCreateNestedManyWithoutSubItemInput
+    generalRates?: GeneralRateUncheckedCreateNestedManyWithoutSubItemInput
   }
 
   export type SubItemCreateOrConnectWithoutItemInput = {
@@ -22294,6 +22501,34 @@ export namespace Prisma {
     data: PartyCreateManySubItemInput | PartyCreateManySubItemInput[]
   }
 
+  export type GeneralRateCreateWithoutSubItemInput = {
+    rentRate?: number
+    laborRate?: number
+    biltyCharges?: number
+    tt?: number
+    city: CityCreateNestedOneWithoutGeneralRatesInput
+    item: ItemCreateNestedOneWithoutGeneralRatesInput
+  }
+
+  export type GeneralRateUncheckedCreateWithoutSubItemInput = {
+    id?: number
+    cityId: number
+    itemId: number
+    rentRate?: number
+    laborRate?: number
+    biltyCharges?: number
+    tt?: number
+  }
+
+  export type GeneralRateCreateOrConnectWithoutSubItemInput = {
+    where: GeneralRateWhereUniqueInput
+    create: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput>
+  }
+
+  export type GeneralRateCreateManySubItemInputEnvelope = {
+    data: GeneralRateCreateManySubItemInput | GeneralRateCreateManySubItemInput[]
+  }
+
   export type ItemUpsertWithoutSubItemsInput = {
     update: XOR<ItemUpdateWithoutSubItemsInput, ItemUncheckedUpdateWithoutSubItemsInput>
     create: XOR<ItemCreateWithoutSubItemsInput, ItemUncheckedCreateWithoutSubItemsInput>
@@ -22344,6 +22579,22 @@ export namespace Prisma {
   export type PartyUpdateManyWithWhereWithoutSubItemInput = {
     where: PartyScalarWhereInput
     data: XOR<PartyUpdateManyMutationInput, PartyUncheckedUpdateManyWithoutSubItemInput>
+  }
+
+  export type GeneralRateUpsertWithWhereUniqueWithoutSubItemInput = {
+    where: GeneralRateWhereUniqueInput
+    update: XOR<GeneralRateUpdateWithoutSubItemInput, GeneralRateUncheckedUpdateWithoutSubItemInput>
+    create: XOR<GeneralRateCreateWithoutSubItemInput, GeneralRateUncheckedCreateWithoutSubItemInput>
+  }
+
+  export type GeneralRateUpdateWithWhereUniqueWithoutSubItemInput = {
+    where: GeneralRateWhereUniqueInput
+    data: XOR<GeneralRateUpdateWithoutSubItemInput, GeneralRateUncheckedUpdateWithoutSubItemInput>
+  }
+
+  export type GeneralRateUpdateManyWithWhereWithoutSubItemInput = {
+    where: GeneralRateScalarWhereInput
+    data: XOR<GeneralRateUpdateManyMutationInput, GeneralRateUncheckedUpdateManyWithoutSubItemInput>
   }
 
   export type CityCreateWithoutGeneralRatesInput = {
@@ -22404,6 +22655,28 @@ export namespace Prisma {
   export type ItemCreateOrConnectWithoutGeneralRatesInput = {
     where: ItemWhereUniqueInput
     create: XOR<ItemCreateWithoutGeneralRatesInput, ItemUncheckedCreateWithoutGeneralRatesInput>
+  }
+
+  export type SubItemCreateWithoutGeneralRatesInput = {
+    name: string
+    isActive?: boolean
+    createdAt?: Date | string
+    item: ItemCreateNestedOneWithoutSubItemsInput
+    parties?: PartyCreateNestedManyWithoutSubItemInput
+  }
+
+  export type SubItemUncheckedCreateWithoutGeneralRatesInput = {
+    id?: number
+    name: string
+    itemId: number
+    isActive?: boolean
+    createdAt?: Date | string
+    parties?: PartyUncheckedCreateNestedManyWithoutSubItemInput
+  }
+
+  export type SubItemCreateOrConnectWithoutGeneralRatesInput = {
+    where: SubItemWhereUniqueInput
+    create: XOR<SubItemCreateWithoutGeneralRatesInput, SubItemUncheckedCreateWithoutGeneralRatesInput>
   }
 
   export type CityUpsertWithoutGeneralRatesInput = {
@@ -22476,6 +22749,34 @@ export namespace Prisma {
     rateHistory?: RateHistoryUncheckedUpdateManyWithoutItemNestedInput
     parties?: PartyUncheckedUpdateManyWithoutItemNestedInput
     subItems?: SubItemUncheckedUpdateManyWithoutItemNestedInput
+  }
+
+  export type SubItemUpsertWithoutGeneralRatesInput = {
+    update: XOR<SubItemUpdateWithoutGeneralRatesInput, SubItemUncheckedUpdateWithoutGeneralRatesInput>
+    create: XOR<SubItemCreateWithoutGeneralRatesInput, SubItemUncheckedCreateWithoutGeneralRatesInput>
+    where?: SubItemWhereInput
+  }
+
+  export type SubItemUpdateToOneWithWhereWithoutGeneralRatesInput = {
+    where?: SubItemWhereInput
+    data: XOR<SubItemUpdateWithoutGeneralRatesInput, SubItemUncheckedUpdateWithoutGeneralRatesInput>
+  }
+
+  export type SubItemUpdateWithoutGeneralRatesInput = {
+    name?: StringFieldUpdateOperationsInput | string
+    isActive?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    item?: ItemUpdateOneRequiredWithoutSubItemsNestedInput
+    parties?: PartyUpdateManyWithoutSubItemNestedInput
+  }
+
+  export type SubItemUncheckedUpdateWithoutGeneralRatesInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    name?: StringFieldUpdateOperationsInput | string
+    itemId?: IntFieldUpdateOperationsInput | number
+    isActive?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    parties?: PartyUncheckedUpdateManyWithoutSubItemNestedInput
   }
 
   export type ItemCreateWithoutRateHistoryInput = {
@@ -22580,6 +22881,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -22606,6 +22908,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -23269,6 +23572,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type VoucherCreateManyCityInput = {
@@ -23302,6 +23606,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -23336,6 +23641,7 @@ export namespace Prisma {
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
     item?: ItemUpdateOneRequiredWithoutGeneralRatesNestedInput
+    subItem?: SubItemUpdateOneWithoutGeneralRatesNestedInput
   }
 
   export type GeneralRateUncheckedUpdateWithoutCityInput = {
@@ -23345,6 +23651,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type GeneralRateUncheckedUpdateManyWithoutCityInput = {
@@ -23354,6 +23661,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type VoucherUpdateWithoutCityInput = {
@@ -23428,6 +23736,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23454,6 +23763,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23477,6 +23787,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23546,6 +23857,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -23565,6 +23877,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23591,6 +23904,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23614,6 +23928,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23634,6 +23949,7 @@ export namespace Prisma {
     laborRate?: number
     biltyCharges?: number
     tt?: number
+    subItemId?: number | null
   }
 
   export type BiltyCreateManyItemInput = {
@@ -23646,6 +23962,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -23699,6 +24016,7 @@ export namespace Prisma {
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
     city?: CityUpdateOneRequiredWithoutGeneralRatesNestedInput
+    subItem?: SubItemUpdateOneWithoutGeneralRatesNestedInput
   }
 
   export type GeneralRateUncheckedUpdateWithoutItemInput = {
@@ -23708,6 +24026,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type GeneralRateUncheckedUpdateManyWithoutItemInput = {
@@ -23717,6 +24036,7 @@ export namespace Prisma {
     laborRate?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
     tt?: IntFieldUpdateOperationsInput | number
+    subItemId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type BiltyUpdateWithoutItemInput = {
@@ -23725,6 +24045,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23751,6 +24072,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23774,6 +24096,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -23873,6 +24196,7 @@ export namespace Prisma {
     isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     parties?: PartyUpdateManyWithoutSubItemNestedInput
+    generalRates?: GeneralRateUpdateManyWithoutSubItemNestedInput
   }
 
   export type SubItemUncheckedUpdateWithoutItemInput = {
@@ -23881,6 +24205,7 @@ export namespace Prisma {
     isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     parties?: PartyUncheckedUpdateManyWithoutSubItemNestedInput
+    generalRates?: GeneralRateUncheckedUpdateManyWithoutSubItemNestedInput
   }
 
   export type SubItemUncheckedUpdateManyWithoutItemInput = {
@@ -23903,6 +24228,16 @@ export namespace Prisma {
     ttEnabled?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
+  }
+
+  export type GeneralRateCreateManySubItemInput = {
+    id?: number
+    cityId: number
+    itemId: number
+    rentRate?: number
+    laborRate?: number
+    biltyCharges?: number
+    tt?: number
   }
 
   export type PartyUpdateWithoutSubItemInput = {
@@ -23951,6 +24286,35 @@ export namespace Prisma {
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type GeneralRateUpdateWithoutSubItemInput = {
+    rentRate?: IntFieldUpdateOperationsInput | number
+    laborRate?: IntFieldUpdateOperationsInput | number
+    biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
+    city?: CityUpdateOneRequiredWithoutGeneralRatesNestedInput
+    item?: ItemUpdateOneRequiredWithoutGeneralRatesNestedInput
+  }
+
+  export type GeneralRateUncheckedUpdateWithoutSubItemInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    cityId?: IntFieldUpdateOperationsInput | number
+    itemId?: IntFieldUpdateOperationsInput | number
+    rentRate?: IntFieldUpdateOperationsInput | number
+    laborRate?: IntFieldUpdateOperationsInput | number
+    biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
+  }
+
+  export type GeneralRateUncheckedUpdateManyWithoutSubItemInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    cityId?: IntFieldUpdateOperationsInput | number
+    itemId?: IntFieldUpdateOperationsInput | number
+    rentRate?: IntFieldUpdateOperationsInput | number
+    laborRate?: IntFieldUpdateOperationsInput | number
+    biltyCharges?: IntFieldUpdateOperationsInput | number
+    tt?: IntFieldUpdateOperationsInput | number
+  }
+
   export type BiltyCreateManyVoucherInput = {
     id?: number
     biltyNumber: string
@@ -23961,6 +24325,7 @@ export namespace Prisma {
     subCity?: string | null
     senderName?: string | null
     quantity?: number
+    weightQty?: number
     rent?: number
     labor?: number
     biltyCharges?: number
@@ -23980,6 +24345,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -24006,6 +24372,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number
@@ -24029,6 +24396,7 @@ export namespace Prisma {
     subCity?: NullableStringFieldUpdateOperationsInput | string | null
     senderName?: NullableStringFieldUpdateOperationsInput | string | null
     quantity?: IntFieldUpdateOperationsInput | number
+    weightQty?: IntFieldUpdateOperationsInput | number
     rent?: IntFieldUpdateOperationsInput | number
     labor?: IntFieldUpdateOperationsInput | number
     biltyCharges?: IntFieldUpdateOperationsInput | number

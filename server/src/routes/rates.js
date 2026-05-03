@@ -52,7 +52,7 @@ router.get('/general', async (req, res) => {
     if (req.query.cityId) where.cityId = parseInt(req.query.cityId);
     const rates = await prisma.generalRate.findMany({
       where,
-      include: { city: true, item: true },
+      include: { city: true, item: { include: { subItems: true } }, subItem: true },
       orderBy: [{ city: { name: 'asc' } }, { item: { name: 'asc' } }],
     });
     res.json(rates);
@@ -64,26 +64,36 @@ router.get('/general', async (req, res) => {
 // POST /api/rates/general — Create NEW rate (blocks if exists)
 router.post('/general', authMiddleware, adminOnly, async (req, res) => {
   try {
-    const { cityId, itemId, rentRate, laborRate, biltyCharges, tt } = req.body;
+    const { cityId, itemId, rentRate, laborRate, biltyCharges, tt, subItemId } = req.body;
 
-    const existing = await prisma.generalRate.findUnique({
-      where: { cityId_itemId: { cityId: parseInt(cityId), itemId: parseInt(itemId) } }
-    });
-
-    if (existing) {
-      return res.status(409).json({ error: 'Rate already exists for this City+Item. Use Edit button to modify.' });
+    // For sub-item rates, check by cityId+itemId+subItemId; for main item, check unique constraint
+    if (!subItemId) {
+      const existing = await prisma.generalRate.findUnique({
+        where: { cityId_itemId: { cityId: parseInt(cityId), itemId: parseInt(itemId) } }
+      });
+      if (existing) {
+        return res.status(409).json({ error: 'Rate already exists for this City+Item. Use Edit button to modify.' });
+      }
+    } else {
+      const existing = await prisma.generalRate.findFirst({
+        where: { cityId: parseInt(cityId), itemId: parseInt(itemId), subItemId: parseInt(subItemId) }
+      });
+      if (existing) {
+        return res.status(409).json({ error: 'Rate already exists for this sub-item. Use Edit button to modify.' });
+      }
     }
 
     const rate = await prisma.generalRate.create({
       data: {
         cityId: parseInt(cityId),
         itemId: parseInt(itemId),
+        subItemId: subItemId ? parseInt(subItemId) : null,
         rentRate: parseInt(rentRate) || 0,
         laborRate: parseInt(laborRate) || 0,
         biltyCharges: parseInt(biltyCharges) || 0,
         tt: parseInt(tt) || 0
       },
-      include: { city: true, item: true }
+      include: { city: true, item: true, subItem: true }
     });
 
     await logAudit('RATE_SET', 'GENERAL_RATE', rate.id, `Created rate for City ${cityId}, Item ${itemId}`, req.user.username);

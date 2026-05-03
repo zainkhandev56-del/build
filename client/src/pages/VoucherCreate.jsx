@@ -21,7 +21,7 @@ export default function VoucherCreate() {
   const [parties, setParties] = useState([]);
   const [biltyForm, setBiltyForm] = useState({
     biltyNumber: '', partyName: '', senderName: '', itemName: '', subItemId: '', subCity: '',
-    quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '',
+    quantity: '', weightQty: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '',
     isPaid: false,
   });
   const [sessionBilties, setSessionBilties] = useState([]);
@@ -33,6 +33,8 @@ export default function VoucherCreate() {
   // Sub-items for selected item
   const [availableSubItems, setAvailableSubItems] = useState([]);
   const [selectedSubItems, setSelectedSubItems] = useState([]); // [{subItemId, quantity}]
+  const [subItemQtys, setSubItemQtys] = useState({}); // {[subItemId]: qty}
+  const [subItemRates, setSubItemRates] = useState({}); // {[subItemId]: {rent, labor}}
 
   // Sort bilties
   const [sortBy, setSortBy] = useState('default'); // default, subCity, party, rentDesc, rentAsc, netDesc
@@ -73,6 +75,8 @@ export default function VoucherCreate() {
     }
     const active = selectedItemObj.subItems.filter(s => s.isActive);
     setAvailableSubItems(active);
+    setSubItemQtys({});
+    setSubItemRates({});
   }, [selectedItemObj]);
 
   async function handleStartSession(e) {
@@ -99,6 +103,8 @@ export default function VoucherCreate() {
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
     setSelectedItemObj(matchItem || null);
     if (!matchItem) return;
+    // When multi sub-items are active, a separate useEffect handles rate calculation
+    if ((matchItem.subItems || []).filter(s => s.isActive).length > 0) return;
 
     // Find party for rate lookup
     let lookupPartyId = null;
@@ -139,6 +145,66 @@ export default function VoucherCreate() {
       }).catch(() => {});
   }, [biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, biltyForm.subItemId, biltyForm.quantity, session?.cityId, items, parties, step]);
 
+  // Multi sub-item rate calculation — lookups for each sub-item with qty > 0
+  useEffect(() => {
+    if (step !== 2 || !session?.cityId || availableSubItems.length === 0) return;
+    const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
+    if (!matchItem) return;
+
+    // Find party for rate lookup (same logic as single-item lookup)
+    let lookupPartyId = null;
+    const senderName = biltyForm.senderName?.trim();
+    if (senderName) {
+      const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER');
+      if (sp && sp.itemId === matchItem.id && sp.rent > 0) lookupPartyId = sp.id;
+    }
+    if (!lookupPartyId) {
+      const rp = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
+      if (rp && (rp.itemId === matchItem.id || !rp.itemId) && rp.rent > 0) lookupPartyId = rp.id;
+    }
+
+    // Collect sub-items with qty > 0
+    const activeEntries = availableSubItems
+      .filter(s => (parseInt(subItemQtys[s.id]) || 0) > 0)
+      .map(s => ({ subItemId: s.id, qty: parseInt(subItemQtys[s.id]) }));
+
+    if (activeEntries.length === 0) {
+      // No sub-item quantities entered — reset
+      const totalQty = 0;
+      setBiltyForm(prev => ({ ...prev, quantity: totalQty, rent: 0, labor: 0 }));
+      setSubItemRates({});
+      return;
+    }
+
+    // Lookup rates for each sub-item in parallel
+    Promise.all(
+      activeEntries.map(entry =>
+        ratesAPI.lookup(session.cityId, matchItem.id, lookupPartyId, entry.subItemId)
+          .then(res => ({ subItemId: entry.subItemId, qty: entry.qty, rentRate: parseInt(res.data.rentRate || 0), laborRate: parseInt(res.data.laborRate || 0), biltyCharges: res.data.biltyCharges, tt: res.data.tt }))
+          .catch(() => ({ subItemId: entry.subItemId, qty: entry.qty, rentRate: 0, laborRate: 0 }))
+      )
+    ).then(results => {
+      let totalRent = 0, totalLabor = 0, totalQty = 0;
+      const newRates = {};
+      results.forEach(r => {
+        const rent = r.qty * r.rentRate;
+        const labor = r.qty * r.laborRate;
+        totalRent += rent;
+        totalLabor += labor;
+        totalQty += r.qty;
+        newRates[r.subItemId] = { rent, labor, rentRate: r.rentRate, laborRate: r.laborRate };
+      });
+      setSubItemRates(newRates);
+      const updates = { quantity: totalQty, rent: totalRent, labor: totalLabor };
+      // Auto-fill biltyCharges/TT from first result that has them
+      const firstWithCharges = results.find(r => r.biltyCharges > 0);
+      const firstWithTT = results.find(r => r.tt > 0);
+      if (firstWithCharges) updates.biltyCharges = firstWithCharges.biltyCharges;
+      if (firstWithTT) updates.tt = firstWithTT.tt;
+      setBiltyForm(prev => ({ ...prev, ...updates }));
+    });
+  }, [subItemQtys, availableSubItems, session?.cityId, biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, items, parties, step]);
+
   const biltyNetAmount = useMemo(() => {
     return (parseInt(biltyForm.rent) || 0) + (parseInt(biltyForm.labor) || 0) +
            (parseInt(biltyForm.biltyCharges) || 0) + (parseInt(biltyForm.tt) || 0) +
@@ -177,6 +243,7 @@ export default function VoucherCreate() {
         subCity: biltyForm.subCity || null,
         senderName: biltyForm.senderName?.trim() || null,
         quantity: parseInt(biltyForm.quantity) || 0,
+        weightQty: parseInt(biltyForm.weightQty) || 0,
         rent: parseInt(biltyForm.rent) || 0,
         labor: parseInt(biltyForm.labor) || 0,
         biltyCharges: parseInt(biltyForm.biltyCharges) || 0,
@@ -205,16 +272,18 @@ export default function VoucherCreate() {
   }
 
   function resetBiltyForm() {
-    setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subItemId: '', subCity: '', quantity: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '', isPaid: false });
+    setBiltyForm({ biltyNumber: '', partyName: '', senderName: '', itemName: '', subItemId: '', subCity: '', quantity: '', weightQty: '', rent: '', labor: '', biltyCharges: '', tt: '', advance: '', commission: '', isPaid: false });
     setSelectedSubItems([]);
+    setSubItemQtys({});
+    setSubItemRates({});
   }
 
   function handleEditBilty(b) {
     setEditingBiltyId(b.id);
     setBiltyForm({
       biltyNumber: b.biltyNumber, partyName: b.party?.name || '', senderName: b.senderName || '',
-      itemName: b.item?.name || '', subCity: b.subCity || '', quantity: b.quantity || '',
-      rent: b.rent || '', labor: b.labor || '', biltyCharges: b.biltyCharges || '',
+      itemName: b.item?.name || '', subItemId: b.subItemId || '', subCity: b.subCity || '', quantity: b.quantity || '',
+      weightQty: b.weightQty || '', rent: b.rent || '', labor: b.labor || '', biltyCharges: b.biltyCharges || '',
       tt: b.tt || '', advance: b.advance || '', commission: b.commission || '', isPaid: b.isPaid || false,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -284,16 +353,17 @@ export default function VoucherCreate() {
     return entries.map(([key, bilties]) => ({ key, label: key === '__none__' ? 'No Sub-City' : key, bilties }));
   }, [sortedBilties, sortBy]);
 
-  // Avg rent & labor across non-cancelled bilties
-  const avgStats = useMemo(() => {
-    if (sortedBilties.length === 0) return { avgRent: 0, avgLabor: 0 };
-    const totalRent = sortedBilties.reduce((sum, b) => sum + (b.rent || 0), 0);
-    const totalLabor = sortedBilties.reduce((sum, b) => sum + (b.labor || 0), 0);
+  // Per-unit rent & labor (calculated from current bilty form)
+  const perUnitStats = useMemo(() => {
+    const qty = parseInt(biltyForm.quantity) || 0;
+    const rent = parseInt(biltyForm.rent) || 0;
+    const labor = parseInt(biltyForm.labor) || 0;
+    if (qty <= 0) return null;
     return {
-      avgRent: Math.round(totalRent / sortedBilties.length),
-      avgLabor: Math.round(totalLabor / sortedBilties.length),
+      perUnitRent: Math.round(rent / qty),
+      perUnitLabor: Math.round(labor / qty),
     };
-  }, [sortedBilties]);
+  }, [biltyForm.quantity, biltyForm.rent, biltyForm.labor]);
 
   const qtyLabel = selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity';
 
@@ -369,7 +439,17 @@ export default function VoucherCreate() {
                 </button>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {biltyForm.isPaid && <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(34,197,94,0.12)', color: '#22c55e', fontWeight: 600 }}>PAID — excluded from delivery %</span>}
+                {biltyForm.isPaid && <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(34,197,94,0.12)', color: '#22c55e', fontWeight: 600 }}>PAID</span>}
+                {perUnitStats && (
+                  <>
+                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(99,102,241,0.1)', color: '#a5b4fc', fontWeight: 600 }}>
+                      Per Unit R: ₨{perUnitStats.perUnitRent}
+                    </span>
+                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(14,165,233,0.1)', color: '#7dd3fc', fontWeight: 600 }}>
+                      Per Unit L: ₨{perUnitStats.perUnitLabor}
+                    </span>
+                  </>
+                )}
                 <div style={{ padding: '6px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.2)' }}>
                   <span style={{ fontSize: 18, fontWeight: 800, color: '#22c55e' }}>₨ {biltyNetAmount.toLocaleString()}</span>
                 </div>
@@ -393,16 +473,7 @@ export default function VoucherCreate() {
                     {items.map(i => <option key={i.id} value={i.name} />)}
                   </datalist>
                 </div>
-                {/* Sub-item dropdown — only when item has sub-items */}
-                {availableSubItems.length > 0 && (
-                  <div className="form-group">
-                    <label className="form-label">Sub Item</label>
-                    <select className="form-select" value={biltyForm.subItemId} onChange={e => setBiltyForm(f => ({...f, subItemId: e.target.value}))}>
-                      <option value="">Select...</option>
-                      {availableSubItems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </div>
-                )}
+                {/* Sub-item dropdown hidden — multi sub-item qty section shown below */}
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Sender</label>
                   <input className="form-input" list="sender-opts" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} placeholder={selectedItemObj ? 'Sender...' : 'Select item first'} disabled={!selectedItemObj} />
@@ -417,11 +488,71 @@ export default function VoucherCreate() {
                     {receiverParties.map(p => <option key={p.id} value={p.name} />)}
                   </datalist>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">{qtyLabel}</label>
-                  <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()} />
-                </div>
+                {/* Single Quantity field — hidden when item has sub-items */}
+                {availableSubItems.length === 0 && (
+                  <div className="form-group">
+                    <label className="form-label">{selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity'}</label>
+                    <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()} />
+                  </div>
+                )}
+                {availableSubItems.length === 0 && selectedItemObj?.chargeBy === 'WEIGHT' && (
+                  <div className="form-group">
+                    <label className="form-label">Qty (units)</label>
+                    <input className="form-input" type="number" min="0" value={biltyForm.weightQty || ''} onChange={e => setBiltyForm(f => ({...f, weightQty: e.target.value}))} onFocus={e => e.target.select()} placeholder="e.g. 50" />
+                  </div>
+                )}
+                {/* Show total qty badge when multi sub-items active */}
+                {availableSubItems.length > 0 && (
+                  <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+                    <div style={{ padding: '8px 14px', borderRadius: 8, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', textAlign: 'center', minWidth: 60 }}>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>Total Qty</div>
+                      <div style={{ fontSize: 18, fontWeight: 800, color: '#a5b4fc' }}>{parseInt(biltyForm.quantity) || 0}</div>
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Multi Sub-Item Quantity Section */}
+              {availableSubItems.length > 0 && (
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.12)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#a5b4fc', marginBottom: 8 }}>Sub-Items</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {availableSubItems.map((s, idx) => {
+                      const colors = ['rgba(99,102,241,0.08)', 'rgba(14,165,233,0.08)', 'rgba(168,85,247,0.08)', 'rgba(245,158,11,0.08)', 'rgba(34,197,94,0.08)', 'rgba(239,68,68,0.08)'];
+                      const borderColors = ['rgba(99,102,241,0.25)', 'rgba(14,165,233,0.25)', 'rgba(168,85,247,0.25)', 'rgba(245,158,11,0.25)', 'rgba(34,197,94,0.25)', 'rgba(239,68,68,0.25)'];
+                      const bg = colors[idx % colors.length];
+                      const bc = borderColors[idx % borderColors.length];
+                      const qty = parseInt(subItemQtys[s.id]) || 0;
+                      const rates = subItemRates[s.id];
+                      return (
+                        <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 8, background: bg, border: `1px solid ${bc}` }}>
+                          <span style={{ fontSize: 13, fontWeight: 600, flex: 1, minWidth: 100 }}>{s.name}</span>
+                          <input
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            value={subItemQtys[s.id] || ''}
+                            onChange={e => setSubItemQtys(prev => ({ ...prev, [s.id]: e.target.value }))}
+                            onFocus={e => e.target.select()}
+                            placeholder="Qty"
+                            style={{ width: 80, textAlign: 'center' }}
+                          />
+                          {qty > 0 && rates && (
+                            <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 600 }}>
+                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(99,102,241,0.12)', color: '#a5b4fc' }}>
+                                R: {rates.rent.toLocaleString()} ({rates.rentRate}/u)
+                              </span>
+                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(14,165,233,0.12)', color: '#7dd3fc' }}>
+                                L: {rates.labor.toLocaleString()} ({rates.laborRate}/u)
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Row 2: Rent → Labor → BB → TT → Advance → Commission → Sub City → Add */}
               <div className="form-row">
@@ -484,17 +615,6 @@ export default function VoucherCreate() {
               </div>
             </div>
 
-            {/* Avg stats badges */}
-            {sortedBilties.length > 0 && (
-              <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 6, background: 'rgba(99,102,241,0.08)', color: '#6366f1' }}>
-                  Avg Rent: ₨ {avgStats.avgRent.toLocaleString()}
-                </span>
-                <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 6, background: 'rgba(245,158,11,0.08)', color: '#f59e0b' }}>
-                  Avg Labor: ₨ {avgStats.avgLabor.toLocaleString()}
-                </span>
-              </div>
-            )}
 
             {sortedBilties.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>No bilties added yet.</div>
@@ -503,9 +623,20 @@ export default function VoucherCreate() {
                 {groupedBilties.map(group => (
                   <div key={group.key}>
                     {group.label && (
-                      <div style={{ padding: '8px 14px', marginBottom: 6, borderRadius: 8, background: group.label === 'No Sub-City' ? 'rgba(107,114,128,0.1)' : 'rgba(99,102,241,0.1)', fontSize: 13, fontWeight: 700, color: group.label === 'No Sub-City' ? '#6b7280' : '#6366f1', borderLeft: `4px solid ${group.label === 'No Sub-City' ? '#9ca3af' : '#6366f1'}` }}>
-                        {group.label}
-                        <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-muted)', fontSize: 12 }}>({group.bilties.length} bilties)</span>
+                      <div style={{
+                        padding: '10px 16px', marginBottom: 8, borderRadius: 10,
+                        background: group.label === 'No Sub-City'
+                          ? 'linear-gradient(135deg, rgba(107,114,128,0.12), rgba(75,85,99,0.06))'
+                          : 'linear-gradient(135deg, rgba(99,102,241,0.15), rgba(168,85,247,0.08))',
+                        borderLeft: `5px solid ${group.label === 'No Sub-City' ? '#6b7280' : '#818cf8'}`,
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      }}>
+                        <span style={{ fontSize: 15, fontWeight: 800, color: group.label === 'No Sub-City' ? '#9ca3af' : '#a5b4fc' }}>
+                          {group.label}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', padding: '2px 10px', borderRadius: 20, background: 'rgba(255,255,255,0.05)' }}>
+                          {group.bilties.length} bilties
+                        </span>
                       </div>
                     )}
                     {group.bilties.map(b => {
@@ -545,18 +676,22 @@ export default function VoucherCreate() {
                             {/* Party & item info */}
                             <span style={{ fontSize: 13, fontWeight: 500 }}>{b.party?.name}</span>
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.item?.name}</span>
-                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>x{b.quantity}</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              {b.item?.chargeBy === 'WEIGHT'
+                                ? `${b.quantity}kg${b.weightQty > 0 ? ` / ${b.weightQty} units` : ''}`
+                                : `x${b.quantity}`}
+                            </span>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            {/* Detailed value chips */}
-                            <div style={{ display: 'flex', gap: 6, fontSize: 11, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(99,102,241,0.08)', color: '#6366f1', fontWeight: 600 }}>R:{(b.rent || 0).toLocaleString()}</span>
-                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(245,158,11,0.08)', color: '#f59e0b', fontWeight: 600 }}>L:{(b.labor || 0).toLocaleString()}</span>
-                              <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(107,114,128,0.08)', color: '#6b7280', fontWeight: 600 }}>BB:{(b.biltyCharges || 0).toLocaleString()}</span>
-                              {b.advance > 0 && <span style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(34,197,94,0.08)', color: '#22c55e', fontWeight: 600 }}>+{(b.advance || 0).toLocaleString()}</span>}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            {/* Detailed value chips — larger, more visible */}
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <span style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(99,102,241,0.12)', color: '#a5b4fc', fontWeight: 700, fontSize: 13 }}>R: {(b.rent || 0).toLocaleString()}</span>
+                              <span style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(14,165,233,0.12)', color: '#7dd3fc', fontWeight: 700, fontSize: 13 }}>L: {(b.labor || 0).toLocaleString()}</span>
+                              {(b.biltyCharges || 0) > 0 && <span style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(245,158,11,0.12)', color: '#fcd34d', fontWeight: 700, fontSize: 13 }}>BB: {b.biltyCharges}</span>}
+                              {b.advance > 0 && <span style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(34,197,94,0.1)', color: '#4ade80', fontWeight: 700, fontSize: 13 }}>+{b.advance}</span>}
                             </div>
-                            {/* Net amount - large green */}
-                            <span style={{ fontSize: 15, fontWeight: 800, color: '#22c55e', minWidth: 80, textAlign: 'right' }}>
+                            {/* Net amount — prominent */}
+                            <span style={{ fontSize: 17, fontWeight: 800, color: '#22c55e', minWidth: 90, textAlign: 'right' }}>
                               ₨{bNet.toLocaleString()}
                             </span>
                             <div style={{ display: 'flex', gap: 2 }}>

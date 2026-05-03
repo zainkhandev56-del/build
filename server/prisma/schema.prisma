@@ -90,8 +90,9 @@ model SubItem {
   isActive Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
-  item     Item     @relation(fields: [itemId], references: [id])
-  parties  Party[]
+  item         Item          @relation(fields: [itemId], references: [id])
+  parties      Party[]
+  generalRates GeneralRate[]
 
   @@map("sub_items")
 }
@@ -106,9 +107,11 @@ model GeneralRate {
   laborRate    Int     @default(0) @map("labor_rate")
   biltyCharges Int     @default(0) @map("bilty_charges")
   tt           Int     @default(0) @map("tt")
+  subItemId    Int?    @map("sub_item_id")
 
-  city City @relation(fields: [cityId], references: [id])
-  item Item @relation(fields: [itemId], references: [id])
+  city    City     @relation(fields: [cityId], references: [id])
+  item    Item     @relation(fields: [itemId], references: [id])
+  subItem SubItem? @relation(fields: [subItemId], references: [id])
 
   @@unique([cityId, itemId])
   @@map("general_rates")
@@ -172,6 +175,7 @@ model Bilty {
   subCity      String?  @map("sub_city")
   senderName   String?  @map("sender_name")
   quantity     Int      @default(0)
+  weightQty    Int      @default(0) @map("weight_qty")
   rent         Int      @default(0)
   labor        Int      @default(0)
   biltyCharges Int      @default(0) @map("bilty_charges")
