@@ -18,7 +18,7 @@ export default function VehicleProfit() {
     setLoading(true);
     try {
       const res = await vouchersAPI.list({ status: 'CLOSED', dateFrom: date, dateTo: date, limit: 200 });
-      setVouchers(res.data?.vouchers || res.data || []);
+      setVouchers(res.data?.data || []);
     } catch (err) {
       toast.error('Failed to load vouchers');
       setVouchers([]);
