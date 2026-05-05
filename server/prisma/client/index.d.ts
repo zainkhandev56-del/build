@@ -17500,7 +17500,6 @@ export namespace Prisma {
 
   export type GeneralRateWhereUniqueInput = Prisma.AtLeast<{
     id?: number
-    cityId_itemId?: GeneralRateCityIdItemIdCompoundUniqueInput
     AND?: GeneralRateWhereInput | GeneralRateWhereInput[]
     OR?: GeneralRateWhereInput[]
     NOT?: GeneralRateWhereInput | GeneralRateWhereInput[]
@@ -17514,7 +17513,7 @@ export namespace Prisma {
     city?: XOR<CityRelationFilter, CityWhereInput>
     item?: XOR<ItemRelationFilter, ItemWhereInput>
     subItem?: XOR<SubItemNullableRelationFilter, SubItemWhereInput> | null
-  }, "id" | "cityId_itemId">
+  }, "id">
 
   export type GeneralRateOrderByWithAggregationInput = {
     id?: SortOrder
@@ -19812,11 +19811,6 @@ export namespace Prisma {
   export type SubItemSumOrderByAggregateInput = {
     id?: SortOrder
     itemId?: SortOrder
-  }
-
-  export type GeneralRateCityIdItemIdCompoundUniqueInput = {
-    cityId: number
-    itemId: number
   }
 
   export type GeneralRateCountOrderByAggregateInput = {

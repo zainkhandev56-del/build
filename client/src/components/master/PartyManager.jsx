@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { partiesAPI, citiesAPI, itemsAPI, subItemsAPI, ratesAPI } from '../../services/api';
-import { Save, Plus, Search, X, Edit, MapPin, CheckCircle, History, Clock, User, Users, ArrowUpDown, Zap } from 'lucide-react';
+import { Save, Plus, Search, X, Edit, MapPin, CheckCircle, History, Clock, User, Users, ArrowUpDown, Zap, Layers } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function PartyManager() {
@@ -15,7 +15,11 @@ export default function PartyManager() {
   const [editingId, setEditingId] = useState(null);
   const [selectedCity, setSelectedCity] = useState(null);
   const [allParties, setAllParties] = useState([]);
+  const [selectedSubParty, setSelectedSubParty] = useState({}); // {[partyName]: subItemPartyObj}
+  const [subItemModal, setSubItemModal] = useState(null);
+  const [editingSubRate, setEditingSubRate] = useState(null);
   const [availableSubItems, setAvailableSubItems] = useState([]);
+  const [subItemRates, setSubItemRates] = useState([]); // [{subItemId, name, rent, labor}]
   const [generalRates, setGeneralRates] = useState([]);
 
   // Sort
@@ -43,10 +47,15 @@ export default function PartyManager() {
   useEffect(() => {
     if (formData.itemId) {
       subItemsAPI.list({ itemId: formData.itemId }).then(res => {
-        setAvailableSubItems((res.data?.data || []).filter(s => s.isActive));
+        const active = (res.data?.data || []).filter(s => s.isActive);
+        setAvailableSubItems(active);
+        if (active.length > 0 && !editingId) {
+          setSubItemRates(active.map(s => ({ subItemId: s.id, name: s.name, rent: '', labor: '' })));
+        }
       });
     } else {
       setAvailableSubItems([]);
+      setSubItemRates([]);
       setFormData(f => ({ ...f, subItemId: '' }));
     }
   }, [formData.itemId]);
@@ -95,22 +104,53 @@ export default function PartyManager() {
 
     setSaving(true);
     try {
-      const payload = {
+      const basePayload = {
         name: formData.name.trim(),
         cityId: parseInt(formData.cityId),
         itemId: formData.itemId ? parseInt(formData.itemId) : null,
-        subItemId: formData.subItemId ? parseInt(formData.subItemId) : null,
-        rent: parseInt(formData.rent) || 0,
-        labor: parseInt(formData.labor) || 0,
         biltyCharges: parseInt(formData.biltyCharges) || 0,
         tt: parseInt(formData.tt) || 0,
         partyType: formData.partyType,
         ttEnabled: formData.ttEnabled,
       };
+
       if (editingId) {
-        await partiesAPI.update(editingId, payload);
-        toast.success('Party updated!');
+        if (subItemRates.length > 0) {
+          for (const sr of subItemRates) {
+            const rent = parseInt(sr.rent) || 0;
+            const labor = parseInt(sr.labor) || 0;
+            if (sr.partyId) {
+              await partiesAPI.update(sr.partyId, { ...basePayload, subItemId: sr.subItemId, rent, labor });
+            } else if (rent > 0 || labor > 0) {
+              await partiesAPI.create({ ...basePayload, subItemId: sr.subItemId, rent, labor });
+            }
+          }
+          toast.success('All sub-item rates updated!');
+        } else {
+          const payload = { ...basePayload, subItemId: formData.subItemId ? parseInt(formData.subItemId) : null, rent: parseInt(formData.rent) || 0, labor: parseInt(formData.labor) || 0 };
+          await partiesAPI.update(editingId, payload);
+          toast.success('Party updated!');
+        }
+      } else if (availableSubItems.length > 0 && subItemRates.some(sr => parseInt(sr.rent) > 0 || parseInt(sr.labor) > 0)) {
+        // Create one party per sub-item that has rates
+        let created = 0;
+        for (const sr of subItemRates) {
+          const rent = parseInt(sr.rent) || 0;
+          const labor = parseInt(sr.labor) || 0;
+          if (rent > 0 || labor > 0) {
+            await partiesAPI.create({ ...basePayload, subItemId: sr.subItemId, rent, labor });
+            created++;
+          }
+        }
+        // Also create main item party if main rent/labor set
+        if (parseInt(formData.rent) > 0 || parseInt(formData.labor) > 0) {
+          await partiesAPI.create({ ...basePayload, subItemId: null, rent: parseInt(formData.rent) || 0, labor: parseInt(formData.labor) || 0 });
+          created++;
+        }
+        toast.success(`${created} party rate(s) added!`);
       } else {
+        // No sub-items or no sub-item rates — single party
+        const payload = { ...basePayload, subItemId: formData.subItemId ? parseInt(formData.subItemId) : null, rent: parseInt(formData.rent) || 0, labor: parseInt(formData.labor) || 0 };
         await partiesAPI.create(payload);
         toast.success('Party added!');
       }
@@ -124,6 +164,7 @@ export default function PartyManager() {
   function resetForm() {
     setEditingId(null);
     setFormData({ name: '', cityId: '', itemId: '', subItemId: '', rent: '', labor: '', biltyCharges: '', tt: '', partyType: 'RECEIVER', ttEnabled: false });
+    setSubItemRates([]);
   }
 
   function handleEditClick(p) {
@@ -133,6 +174,26 @@ export default function PartyManager() {
       rent: p.rent || '', labor: p.labor || '', biltyCharges: p.biltyCharges || '', tt: p.tt || '',
       partyType: p.partyType || 'RECEIVER', ttEnabled: p.ttEnabled || false,
     });
+    // Load all sibling sub-item parties
+    if (p.itemId) {
+      const siblings = allParties.filter(pp =>
+        pp.name.toLowerCase() === p.name.toLowerCase() && pp.cityId === p.cityId && pp.itemId === p.itemId && pp.subItemId
+      );
+      subItemsAPI.list({ itemId: p.itemId }).then(res => {
+        const active = (res.data?.data || []).filter(s => s.isActive);
+        setAvailableSubItems(active);
+        if (active.length > 0) {
+          setSubItemRates(active.map(s => {
+            const match = siblings.find(sp => sp.subItemId === s.id);
+            return { subItemId: s.id, name: s.name, rent: match?.rent || '', labor: match?.labor || '', partyId: match?.id || null };
+          }));
+        } else {
+          setSubItemRates([]);
+        }
+      });
+    } else {
+      setSubItemRates([]);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -222,28 +283,41 @@ export default function PartyManager() {
           </div>
         </div>
 
-        {/* Sub-item dropdown */}
-        {availableSubItems.length > 0 && (
-          <div className="form-row" style={{ marginTop: 8 }}>
-            <div className="form-group" style={{ flex: 1 }}>
-              <label className="form-label">Sub Item</label>
-              <select className="form-select" value={formData.subItemId} onChange={e => setFormData({ ...formData, subItemId: e.target.value })}>
-                <option value="">Select Sub Item...</option>
-                {availableSubItems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+        {/* Sub-item rates — per sub-item Rent/Labor */}
+        {availableSubItems.length > 0 && subItemRates.length > 0 && (
+          <div style={{ marginTop: 10, padding: '12px 16px', borderRadius: 10, background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.15)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#a855f7', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Sub-Item Rates (Rent & Labor per sub-item)</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {subItemRates.map((sr, idx) => (
+                <div key={sr.subItemId} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 10px', borderRadius: 8, background: 'rgba(168,85,247,0.04)' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: '#c084fc', minWidth: 80 }}>{sr.name}</span>
+                  <input className="form-input" type="number" min="0" placeholder="Rent" value={sr.rent}
+                    onChange={e => { const arr = [...subItemRates]; arr[idx] = { ...arr[idx], rent: e.target.value }; setSubItemRates(arr); }}
+                    style={{ flex: 1, fontSize: 13, padding: '4px 8px' }} />
+                  <input className="form-input" type="number" min="0" placeholder="Labor" value={sr.labor}
+                    onChange={e => { const arr = [...subItemRates]; arr[idx] = { ...arr[idx], labor: e.target.value }; setSubItemRates(arr); }}
+                    style={{ flex: 1, fontSize: 13, padding: '4px 8px' }} />
+                </div>
+              ))}
             </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>BB & TT below apply to all sub-items</div>
           </div>
         )}
 
         <div className="form-row" style={{ marginTop: 8 }}>
-          <div className="form-group">
-            <label className="form-label">Rent</label>
-            <input className="form-input" type="number" step="1" min="0" value={formData.rent} onChange={e => setFormData({ ...formData, rent: e.target.value })} placeholder="0" />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Labor</label>
-            <input className="form-input" type="number" step="1" min="0" value={formData.labor} onChange={e => setFormData({ ...formData, labor: e.target.value })} placeholder="0" />
-          </div>
+          {/* Show Rent/Labor only when no sub-items */}
+          {availableSubItems.length === 0 && (
+            <>
+              <div className="form-group">
+                <label className="form-label">Rent</label>
+                <input className="form-input" type="number" step="1" min="0" value={formData.rent} onChange={e => setFormData({ ...formData, rent: e.target.value })} placeholder="0" />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Labor</label>
+                <input className="form-input" type="number" step="1" min="0" value={formData.labor} onChange={e => setFormData({ ...formData, labor: e.target.value })} placeholder="0" />
+              </div>
+            </>
+          )}
           <div className="form-group">
             <label className="form-label">Bilty Charges</label>
             <input className="form-input" type="number" step="1" min="0" value={formData.biltyCharges} onChange={e => setFormData({ ...formData, biltyCharges: e.target.value })} placeholder="0" />
@@ -356,8 +430,9 @@ export default function PartyManager() {
                     const specificParties = group.parties.filter(p => p.rent > 0 || p.labor > 0);
                     const generalParties = group.parties.filter(p => !p.rent && !p.labor);
 
-                    const renderPartyCard = (p, isGeneral) => {
+                    const renderPartyCard = (p, isGeneral, siblings) => {
                       const generalRate = isGeneral ? generalRates.find(gr => String(gr.itemId) === String(p.itemId)) : null;
+                      const allSubParties = siblings || [];
                       return (
                         <div key={p.id} style={{
                           padding: '16px 20px', borderRadius: 12,
@@ -367,7 +442,7 @@ export default function PartyManager() {
                             : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
                           transition: 'all 0.2s',
                         }}>
-                          {/* Top row: Name + Type badge + Item + Actions */}
+                          {/* Top row */}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                               <div style={{
@@ -386,29 +461,26 @@ export default function PartyManager() {
                               }}>
                                 {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
                               </span>
-                              {p.item && (
-                                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>
-                                  {p.item.name}
-                                </span>
-                              )}
-                              {p.subItem && (
-                                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>
-                                  {p.subItem.name}
-                                </span>
-                              )}
-                              {p.ttEnabled && (
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
-                                  <Zap size={11} /> TT
-                                </span>
-                              )}
-                              {/* Specific / General badge */}
-                              <span style={{
-                                padding: '4px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700,
-                                background: isGeneral ? 'rgba(99,102,241,0.12)' : 'rgba(245,158,11,0.12)',
-                                color: isGeneral ? '#6366f1' : '#f59e0b',
-                              }}>
+                              {p.item && <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>{p.item.name}</span>}
+                              {p.ttEnabled && <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}><Zap size={11} /> TT</span>}
+                              <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: isGeneral ? 'rgba(99,102,241,0.12)' : 'rgba(245,158,11,0.12)', color: isGeneral ? '#6366f1' : '#f59e0b' }}>
                                 {isGeneral ? 'General' : 'Specific'}
                               </span>
+                              {/* Sub-item name chips — clickable to switch */}
+                              {allSubParties.length > 0 && allSubParties.map(sp => {
+                                const isActive = selectedSubParty[p.name]?.id === sp.id;
+                                return (
+                                  <span key={sp.id} onClick={() => setSelectedSubParty(prev => ({ ...prev, [p.name]: isActive ? null : sp }))}
+                                    style={{
+                                      padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
+                                      background: isActive ? 'rgba(168,85,247,0.3)' : 'rgba(168,85,247,0.1)',
+                                      color: isActive ? '#e9d5ff' : '#c084fc',
+                                      border: isActive ? '2px solid #a855f7' : '1px solid rgba(168,85,247,0.2)',
+                                    }}>
+                                    {sp.subItem?.name || `Sub #${sp.subItemId}`}
+                                  </span>
+                                );
+                              })}
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
@@ -419,34 +491,42 @@ export default function PartyManager() {
                           </div>
 
                           {/* Rate details bar — for specific parties */}
-                          {!isGeneral && (p.rent > 0 || p.labor > 0 || p.biltyCharges > 0 || p.tt > 0) && (
-                            <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
-                              {p.rent > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
-                                  <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
-                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {p.rent}</div>
+                          {!isGeneral && (() => {
+                            const sel = selectedSubParty[p.name];
+                            const show = sel || p;
+                            const showLabel = sel ? sel.subItem?.name : null;
+                            return (show.rent > 0 || show.labor > 0 || p.biltyCharges > 0 || p.tt > 0) ? (
+                              <div style={{ marginTop: 12 }}>
+                                {showLabel && <div style={{ fontSize: 11, color: '#c084fc', fontWeight: 700, marginBottom: 4 }}>Showing: {showLabel}</div>}
+                                <div style={{ display: 'flex', gap: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
+                                  {show.rent > 0 && (
+                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
+                                      <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
+                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {show.rent}</div>
+                                    </div>
+                                  )}
+                                  {show.labor > 0 && (
+                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+                                      <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
+                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {show.labor}</div>
+                                    </div>
+                                  )}
+                                  {p.biltyCharges > 0 && (
+                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
+                                      <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
+                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
+                                    </div>
+                                  )}
+                                  {p.tt > 0 && (
+                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
+                                      <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
+                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                              {p.labor > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
-                                  <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
-                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {p.labor}</div>
-                                </div>
-                              )}
-                              {p.biltyCharges > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
-                                  <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
-                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
-                                </div>
-                              )}
-                              {p.tt > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
-                                  <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
-                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                              </div>
+                            ) : null;
+                          })()}
 
                           {/* General rate display — for general parties */}
                           {isGeneral && generalRate && (
@@ -490,19 +570,34 @@ export default function PartyManager() {
                       );
                     };
 
+                    // Group specific parties by name (merge sub-item siblings into one card)
+                    const groupedSpecific = (() => {
+                      const groups = {};
+                      specificParties.forEach(p => {
+                        const key = p.name.toLowerCase();
+                        if (!groups[key]) groups[key] = { main: p, siblings: [] };
+                        if (p.subItemId) groups[key].siblings.push(p);
+                        else groups[key].main = p;
+                      });
+                      return Object.values(groups);
+                    })();
+
                     return (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {specificParties.length > 0 && (
+                        {groupedSpecific.length > 0 && (
                           <>
                             <div style={{ fontSize: 12, fontWeight: 700, color: '#f59e0b', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', fontSize: 11 }}>Specific Rates ({specificParties.length})</span>
                             </div>
-                            {specificParties.map(p => renderPartyCard(p, false))}
+                            {groupedSpecific.map(({ main: p, siblings }) => {
+                              const hasSubItems = siblings.length > 0;
+                              return renderPartyCard(p, false, hasSubItems ? siblings : null);
+                            })}
                           </>
                         )}
                         {generalParties.length > 0 && (
                           <>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: '#6366f1', padding: '4px 0', marginTop: specificParties.length > 0 ? 8 : 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#6366f1', padding: '4px 0', marginTop: groupedSpecific.length > 0 ? 8 : 0, display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(99,102,241,0.12)', fontSize: 11 }}>General Rates ({generalParties.length})</span>
                             </div>
                             {generalParties.map(p => renderPartyCard(p, true))}
@@ -516,6 +611,74 @@ export default function PartyManager() {
             </div>
           )}
         </>
+      )}
+
+      {/* ─── Sub-Item Rates Modal ─── */}
+      {subItemModal && (
+        <div className="modal-overlay" onClick={() => { setSubItemModal(null); setEditingSubRate(null); }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650, maxHeight: '80vh', overflow: 'auto', padding: '24px 28px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={18} color="#a855f7" /> Sub-Item Rates — {subItemModal.party.name}
+              </h3>
+              <button className="btn-secondary btn-sm" onClick={() => { setSubItemModal(null); setEditingSubRate(null); }}><X size={14} /></button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
+              BB: <strong>₨{subItemModal.party.biltyCharges || 0}</strong> | TT: <strong>₨{subItemModal.party.tt || 0}</strong> (shared across all sub-items)
+            </div>
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr><th>Sub-Item</th><th>Rent</th><th>Labor</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  {subItemModal.siblings.map(sp => (
+                    <tr key={sp.id}>
+                      <td>
+                        <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700, background: 'rgba(168,85,247,0.12)', color: '#c084fc' }}>
+                          {sp.subItem?.name || `Sub #${sp.subItemId}`}
+                        </span>
+                      </td>
+                      {editingSubRate?.id === sp.id ? (
+                        <>
+                          <td><input className="form-input" type="number" value={editingSubRate.rent} onChange={e => setEditingSubRate({...editingSubRate, rent: e.target.value})} style={{ width: 80, fontSize: 13, padding: '4px 8px' }} /></td>
+                          <td><input className="form-input" type="number" value={editingSubRate.labor} onChange={e => setEditingSubRate({...editingSubRate, labor: e.target.value})} style={{ width: 80, fontSize: 13, padding: '4px 8px' }} /></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <button className="btn-primary" style={{ padding: '4px 10px', fontSize: 11 }} onClick={async () => {
+                                try {
+                                  await partiesAPI.update(sp.id, { rent: parseInt(editingSubRate.rent) || 0, labor: parseInt(editingSubRate.labor) || 0 });
+                                  toast.success('Updated!');
+                                  setEditingSubRate(null);
+                                  loadAllParties();
+                                  // Refresh modal data
+                                  const fresh = allParties.filter(pp => pp.name.toLowerCase() === subItemModal.party.name.toLowerCase() && pp.cityId === subItemModal.party.cityId && pp.itemId === subItemModal.party.itemId && pp.subItemId);
+                                  setSubItemModal({ ...subItemModal, siblings: fresh.length > 0 ? fresh : subItemModal.siblings.map(s => s.id === sp.id ? { ...s, rent: parseInt(editingSubRate.rent) || 0, labor: parseInt(editingSubRate.labor) || 0 } : s) });
+                                } catch { toast.error('Failed'); }
+                              }}><Save size={11} /></button>
+                              <button className="btn-secondary btn-sm" style={{ padding: '4px 8px' }} onClick={() => setEditingSubRate(null)}><X size={11} /></button>
+                            </div>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td><span style={{ fontWeight: 700, color: '#a5b4fc' }}>₨ {sp.rent || 0}</span></td>
+                          <td><span style={{ fontWeight: 700, color: '#7dd3fc' }}>₨ {sp.labor || 0}</span></td>
+                          <td>
+                            <button className="btn-secondary btn-sm" onClick={() => setEditingSubRate({ id: sp.id, rent: sp.rent || '', labor: sp.labor || '' })}
+                              style={{ padding: '3px 8px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}>
+                              <Edit size={11} /> Edit
+                            </button>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ─── History Modal — Table Style ─── */}

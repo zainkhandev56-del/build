@@ -49,6 +49,8 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
 router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { name, isActive } = req.body;
+    const oldSubItem = await prisma.subItem.findUnique({ where: { id: parseInt(req.params.id) }, include: { item: true } });
+
     const updateData = {};
     if (name !== undefined) updateData.name = name.trim();
     if (isActive !== undefined) updateData.isActive = isActive;
@@ -58,7 +60,10 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
       data: updateData,
       include: { item: true },
     });
-    await logAudit('UPDATE', 'SUB_ITEM', subItem.id, `Updated sub-item: ${JSON.stringify(updateData)}`, req.user.username);
+    const changes = [];
+    if (name !== undefined && oldSubItem.name !== updateData.name) changes.push(`Name: ${oldSubItem.name} → ${updateData.name}`);
+    if (isActive !== undefined && oldSubItem.isActive !== updateData.isActive) changes.push(`Status: ${oldSubItem.isActive ? 'Active' : 'Deactive'} → ${updateData.isActive ? 'Active' : 'Deactive'}`);
+    await logAudit('UPDATE', 'SUB_ITEM', subItem.id, changes.join(' | ') || 'No changes', req.user.username);
     res.json(subItem);
   } catch (err) {
     console.error(err);

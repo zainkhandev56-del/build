@@ -67,20 +67,10 @@ router.post('/general', authMiddleware, adminOnly, async (req, res) => {
     const { cityId, itemId, rentRate, laborRate, biltyCharges, tt, subItemId } = req.body;
 
     // For sub-item rates, check by cityId+itemId+subItemId; for main item, check unique constraint
-    if (!subItemId) {
-      const existing = await prisma.generalRate.findUnique({
-        where: { cityId_itemId: { cityId: parseInt(cityId), itemId: parseInt(itemId) } }
-      });
-      if (existing) {
-        return res.status(409).json({ error: 'Rate already exists for this City+Item. Use Edit button to modify.' });
-      }
-    } else {
-      const existing = await prisma.generalRate.findFirst({
-        where: { cityId: parseInt(cityId), itemId: parseInt(itemId), subItemId: parseInt(subItemId) }
-      });
-      if (existing) {
-        return res.status(409).json({ error: 'Rate already exists for this sub-item. Use Edit button to modify.' });
-      }
+    const existingWhere = { cityId: parseInt(cityId), itemId: parseInt(itemId), subItemId: subItemId ? parseInt(subItemId) : null };
+    const existing = await prisma.generalRate.findFirst({ where: existingWhere });
+    if (existing) {
+      return res.status(409).json({ error: 'Rate already exists. Use Edit button to modify.' });
     }
 
     const rate = await prisma.generalRate.create({

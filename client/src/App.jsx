@@ -19,6 +19,7 @@ import VoucherProceed from './pages/VoucherProceed';
 import ProfitDetail from './pages/ProfitDetail';
 import BiltyAnalytics from './pages/BiltyAnalytics';
 import CityProfit from './pages/CityProfit';
+import VehicleProfit from './pages/VehicleProfit';
 import InactivePartyDetail from './pages/InactivePartyDetail';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
@@ -136,6 +137,9 @@ function App() {
               <NavLink to="/admin/backup" className="nav-link">
                 <span className="nav-icon"><HardDrive size={18} /></span> Backup
               </NavLink>
+              <NavLink to="/admin/vehicle-profit" className="nav-link">
+                <span className="nav-icon"><Truck size={18} /></span> Vehicle Profit
+              </NavLink>
               <NavLink to="/admin/audit" className="nav-link">
                 <span className="nav-icon"><Activity size={18} /></span> Audit Logs
               </NavLink>
@@ -197,6 +201,7 @@ function App() {
                 <Route path="/admin/cash" element={<AdminCash />} />
                 <Route path="/admin/backup" element={<AdminBackup />} />
                 <Route path="/admin/audit" element={<AdminAudit />} />
+                <Route path="/admin/vehicle-profit" element={<VehicleProfit />} />
                 <Route path="/admin/settings" element={<AdminSettings />} />
               </Route>
             )}

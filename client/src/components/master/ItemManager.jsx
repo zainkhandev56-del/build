@@ -32,6 +32,8 @@ export default function ItemManager() {
   const [subItems, setSubItems] = useState([]);
   const [newSubItemName, setNewSubItemName] = useState('');
   const [savingSubItem, setSavingSubItem] = useState(false);
+  const [editingSubItemId, setEditingSubItemId] = useState(null);
+  const [editingSubItemName, setEditingSubItemName] = useState('');
 
   useEffect(() => { loadData(); }, []);
 
@@ -136,6 +138,22 @@ export default function ItemManager() {
       setSubItems(res.data.data || []);
       loadData();
     } catch { toast.error('Failed to update sub-item.'); }
+  }
+
+  async function handleUpdateSubItem(subItem) {
+    if (!editingSubItemName.trim()) { toast.error('Please enter sub-item name'); return; }
+    if (editingSubItemName.trim() === subItem.name) { setEditingSubItemId(null); return; }
+    setSavingSubItem(true);
+    try {
+      await subItemsAPI.update(subItem.id, { name: editingSubItemName.trim() });
+      toast.success('Sub-item updated!');
+      setEditingSubItemId(null);
+      const res = await subItemsAPI.list({ itemId: subItemModal.id });
+      setSubItems(res.data.data || []);
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to update sub-item.');
+    } finally { setSavingSubItem(false); }
   }
 
   // ─── Render an item card ───
@@ -374,6 +392,7 @@ export default function ItemManager() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {subItems.map((s, idx) => {
                   const c = subItemColors[idx % subItemColors.length];
+                  const isEditing = editingSubItemId === s.id;
                   return (
                     <div key={s.id} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -382,20 +401,48 @@ export default function ItemManager() {
                       background: c.bg,
                       opacity: s.isActive !== false ? 1 : 0.5,
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.color, display: 'inline-block' }} />
-                        <span style={{ fontSize: 13, fontWeight: 600, color: c.color }}>{s.name}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.color, display: 'inline-block', flexShrink: 0 }} />
+                        {isEditing ? (
+                          <div style={{ display: 'flex', gap: 6, flex: 1 }}>
+                            <input className="form-input" value={editingSubItemName}
+                              onChange={e => setEditingSubItemName(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') handleUpdateSubItem(s); if (e.key === 'Escape') setEditingSubItemId(null); }}
+                              autoFocus style={{ fontSize: 13, padding: '4px 10px', flex: 1 }} />
+                            <button className="btn-primary" onClick={() => handleUpdateSubItem(s)} disabled={savingSubItem}
+                              style={{ padding: '4px 12px', fontSize: 11 }}>
+                              <Save size={12} />
+                            </button>
+                            <button className="btn-secondary btn-sm" onClick={() => setEditingSubItemId(null)}
+                              style={{ padding: '4px 8px' }}>
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: 13, fontWeight: 600, color: c.color }}>{s.name}</span>
+                        )}
                       </div>
-                      <button
-                        onClick={() => handleToggleSubItem(s)}
-                        style={{
-                          cursor: 'pointer', border: 'none', padding: '4px 12px', borderRadius: 16, fontWeight: 600, fontSize: 10,
-                          background: s.isActive !== false ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
-                          color: s.isActive !== false ? '#22c55e' : '#ef4444',
-                        }}
-                      >
-                        {s.isActive !== false ? 'Active' : 'Deactive'}
-                      </button>
+                      {!isEditing && (
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {s.isActive !== false && (
+                            <button className="btn-secondary btn-sm"
+                              onClick={() => { setEditingSubItemId(s.id); setEditingSubItemName(s.name); }}
+                              style={{ padding: '4px 10px', fontSize: 10, display: 'flex', alignItems: 'center', gap: 3 }}>
+                              <Pencil size={10} /> Edit
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleToggleSubItem(s)}
+                            style={{
+                              cursor: 'pointer', border: 'none', padding: '4px 12px', borderRadius: 16, fontWeight: 600, fontSize: 10,
+                              background: s.isActive !== false ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
+                              color: s.isActive !== false ? '#22c55e' : '#ef4444',
+                            }}
+                          >
+                            {s.isActive !== false ? 'Active' : 'Deactive'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -36,7 +36,16 @@ router.get('/voucher/:id', async (req, res, next) => {
     if (!voucher) return res.status(404).json({ error: 'Voucher not found.' });
 
     // 2. Generate HTML (matching industry standard design)
-    const biltyRows = voucher.bilties.map((b, i) => `
+    // Calculate Net for each bilty: rent + labor + biltyCharges + tt - advance
+    const biltyRows = voucher.bilties.map((b, i) => {
+      const rent = parseFloat(b.rent) || 0;
+      const labor = parseFloat(b.labor) || 0;
+      const charges = parseFloat(b.biltyCharges) || 0;
+      const tt = parseFloat(b.tt) || 0;
+      const advance = parseFloat(b.advance) || 0;
+      const net = rent + labor + charges + tt - advance;
+      const wt = parseFloat(b.weightQty) > 0 ? b.weightQty : '—';
+      return `
       <tr>
         <td style="text-align: center;">${i + 1}</td>
         <td style="font-weight: 600;">${b.biltyNumber}</td>
@@ -44,104 +53,113 @@ router.get('/voucher/:id', async (req, res, next) => {
         <td>${b.party?.name || ''}</td>
         <td>${b.item?.name || ''}</td>
         <td style="text-align: center;">${b.quantity}</td>
-        <td style="text-align: center;">${b.weight || '—'}</td>
-        <td style="text-align: right;">${parseFloat(b.rent).toLocaleString()}</td>
-        <td style="text-align: right;">${parseFloat(b.labor).toLocaleString()}</td>
-        <td style="text-align: right;">${parseFloat(b.biltyCharges).toLocaleString()}</td>
-        <td style="text-align: right;">${parseFloat(b.tt).toLocaleString()}</td>
-        <td style="text-align: right;">${parseFloat(b.advance).toLocaleString()}</td>
-      </tr>
-    `).join('');
+        <td style="text-align: center;">${wt}</td>
+        <td style="text-align: right;">${rent.toLocaleString()}</td>
+        <td style="text-align: right;">${labor.toLocaleString()}</td>
+        <td style="text-align: right;">${charges.toLocaleString()}</td>
+        <td style="text-align: right;">${tt.toLocaleString()}</td>
+        <td style="text-align: right;">${advance.toLocaleString()}</td>
+        <td style="text-align: right; font-weight: 600;">${net.toLocaleString()}</td>
+      </tr>`;
+    }).join('');
+
+    // Calculate totals
+    const totalLabor = parseFloat(voucher.totalLabor) || 0;
+    const totalAdvance = parseFloat(voucher.totalAdvance) || 0;
+    const totalNet = voucher.bilties.reduce((sum, b) => {
+      const rent = parseFloat(b.rent) || 0;
+      const labor = parseFloat(b.labor) || 0;
+      const charges = parseFloat(b.biltyCharges) || 0;
+      const tt = parseFloat(b.tt) || 0;
+      const advance = parseFloat(b.advance) || 0;
+      return sum + (rent + labor + charges + tt - advance);
+    }, 0);
+    const deliveryCharges = parseFloat(voucher.deliveryCharges) || 0;
+    const vehicleRent = parseFloat(voucher.vehicleRent) || 0;
+    const grandAmount = totalNet - deliveryCharges - vehicleRent;
 
     const htmlContent = `
       <!DOCTYPE html>
       <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>TMS Voucher #${voucher.id}</title>
+        <title>Voucher #${voucher.id}</title>
         <style>
-          @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
-          @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap');
-          body { font-family: 'Roboto', 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', 'Tahoma', sans-serif; padding: 40px; color: #222; font-size: 13px; margin: 0; line-height: 1.8; }
-          .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #302b63; padding-bottom: 10px; margin-bottom: 20px; }
-          .logo { font-size: 28px; font-weight: 700; color: #302b63; }
-          h2 { margin: 0 0 4px; font-size: 22px; }
-          
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
-          .info-box { background: #f8f9fa; padding: 12px 16px; border-radius: 6px; border: 1px solid #e0e0e0; }
-          .info-label { font-size: 11px; text-transform: uppercase; color: #666; font-weight: 600; margin-bottom: 4px; }
-          .info-val { font-size: 14px; font-weight: 500; }
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { font-family: 'Arial', sans-serif; padding: 8px; color: #222; font-size: 11px; line-height: 1.4; }
+          .header { text-align: center; margin-bottom: 8px; border-bottom: 2px solid #000; padding-bottom: 6px; }
+          .company-name { font-size: 22px; font-weight: 700; letter-spacing: 2px; }
+          .info-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11px; flex-wrap: wrap; gap: 4px; }
+          .info-item { padding: 2px 8px; background: #f5f5f5; border: 1px solid #ddd; }
+          .info-item strong { margin-right: 4px; }
 
-          table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 12px; }
-          th { background: #302b63; color: white; padding: 10px 8px; text-transform: uppercase; font-size: 11px; font-weight: 500; text-align: left; }
-          td { border-bottom: 1px solid #ddd; padding: 8px; }
-          tr:nth-child(even) { background: #fcfcfc; }
-          
-          .totals-row td { font-weight: 600; background: #f0f0f5; padding: 10px 8px; }
-          .grand-total td { background: #302b63; color: white; font-size: 16px; padding: 12px 8px; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 11px; }
+          th { background: #222; color: white; padding: 4px 3px; text-transform: uppercase; font-size: 10px; font-weight: 600; text-align: left; white-space: nowrap; }
+          td { border-bottom: 1px solid #ccc; padding: 3px; word-wrap: break-word; }
+          tr:nth-child(even) { background: #f9f9f9; }
 
-          .signature-box { display: flex; justify-content: space-between; margin-top: 60px; }
-          .sig-line { width: 220px; border-top: 1px solid #333; text-align: center; padding-top: 8px; font-size: 12px; color: #666; }
+          .totals-row td { font-weight: 700; background: #eee; border-top: 2px solid #000; padding: 5px 3px; }
+
+          .grand-total { text-align: center; margin: 10px 0; padding: 8px; background: #222; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+
+          .summary { display: flex; justify-content: center; gap: 30px; margin: 8px 0; font-size: 12px; }
+          .summary-item { padding: 4px 12px; background: #f0f0f0; border: 1px solid #ccc; }
+
+          .signature-box { display: flex; justify-content: space-between; margin-top: 30px; }
+          .sig-line { width: 200px; border-top: 1px solid #333; text-align: center; padding-top: 4px; font-size: 10px; color: #555; }
         </style>
       </head>
       <body>
         <div class="header">
-          <div class="logo">🚛 Transport Co.</div>
-          <div><h2 style="color: #666">TRANSPORT VOUCHER</h2></div>
+          <div class="company-name">GOODS.CO</div>
         </div>
 
-        <div class="info-grid">
-          <div class="info-box">
-            <div class="info-label">Voucher Number</div>
-            <div class="info-val">#${voucher.id}</div>
-          </div>
-          <div class="info-box">
-            <div class="info-label">Date</div>
-            <div class="info-val">${new Date(voucher.voucherDate).toLocaleDateString()}</div>
-          </div>
-          <div class="info-box">
-            <div class="info-label">City Route</div>
-            <div class="info-val">${voucher.city?.name}</div>
-          </div>
-          <div class="info-box">
-            <div class="info-label">Vehicle & Driver</div>
-            <div class="info-val">${voucher.vehicleNumber} — ${voucher.driverName || 'N/A'}</div>
-          </div>
+        <div class="info-row">
+          <div class="info-item"><strong>Voucher:</strong> #${voucher.id}</div>
+          <div class="info-item"><strong>Vehicle:</strong> ${voucher.vehicleNumber}</div>
+          <div class="info-item"><strong>Driver:</strong> ${voucher.driverName || 'N/A'}</div>
+          <div class="info-item"><strong>City:</strong> ${voucher.city?.name || ''}</div>
+          <div class="info-item"><strong>Date:</strong> ${new Date(voucher.voucherDate).toLocaleDateString()}</div>
         </div>
 
         <table>
           <thead>
             <tr>
-              <th style="width: 30px; text-align: center;">Sr</th>
-              <th>Bilty #</th>
-              <th>Date</th>
-              <th>Party</th>
-              <th>Item</th>
-              <th style="text-align: center;">Qty</th>
-              <th style="text-align: center;">Wt</th>
-              <th style="text-align: right;">Rent</th>
-              <th style="text-align: right;">Labor</th>
-              <th style="text-align: right;">Charges</th>
+              <th style="width: 24px; text-align: center;">SR</th>
+              <th>BILTY#</th>
+              <th>DATE</th>
+              <th>PARTY</th>
+              <th>ITEM</th>
+              <th style="text-align: center;">QTY</th>
+              <th style="text-align: center;">WT</th>
+              <th style="text-align: right;">RENT</th>
+              <th style="text-align: right;">LABOR</th>
+              <th style="text-align: right;">BB</th>
               <th style="text-align: right;">TT</th>
-              <th style="text-align: right;">Advance</th>
+              <th style="text-align: right;">ADVANCE</th>
+              <th style="text-align: right;">NET</th>
             </tr>
           </thead>
           <tbody>
             ${biltyRows}
             <tr class="totals-row">
-              <td colspan="7" style="text-align: right; color: #666;">PAGE TOTALS ➞</td>
-              <td style="text-align: right;">${parseFloat(voucher.totalRent).toLocaleString()}</td>
-              <td style="text-align: right;">${parseFloat(voucher.totalLabor).toLocaleString()}</td>
-              <td style="text-align: right;">${parseFloat(voucher.totalBiltyCharges).toLocaleString()}</td>
-              <td style="text-align: right;">${parseFloat(voucher.totalTt).toLocaleString()}</td>
-              <td style="text-align: right;">${parseFloat(voucher.totalAdvance).toLocaleString()}</td>
-            </tr>
-            <tr class="grand-total">
-              <td colspan="7" style="text-align: right;">GRAND TOTAL ➞</td>
-              <td colspan="5" style="text-align: right; letter-spacing: 1px;">Rs. ${parseFloat(voucher.grandTotal).toLocaleString()}</td>
+              <td colspan="8" style="text-align: right;">PAGE TOTALS &rarr;</td>
+              <td style="text-align: right;">${totalLabor.toLocaleString()}</td>
+              <td></td>
+              <td></td>
+              <td style="text-align: right;">${totalAdvance.toLocaleString()}</td>
+              <td style="text-align: right;">${totalNet.toLocaleString()}</td>
             </tr>
           </tbody>
         </table>
+
+        <div class="grand-total">GRAND TOTAL &rarr; Rs. ${grandAmount.toLocaleString()}</div>
+
+        <div class="summary">
+          <div class="summary-item"><strong>Labor Total:</strong> Rs. ${totalLabor.toLocaleString()}</div>
+          <div class="summary-item"><strong>Advance Total:</strong> Rs. ${totalAdvance.toLocaleString()}</div>
+          <div class="summary-item"><strong>Net Total:</strong> Rs. ${totalNet.toLocaleString()}</div>
+        </div>
 
         <div class="signature-box">
           <div class="sig-line">Prepared By / Operator</div>
@@ -205,7 +223,7 @@ router.get('/voucher/:id', async (req, res, next) => {
       format: 'A4',
       landscape: true, // Wide table needs landscape
       printBackground: true,
-      margin: { top: '10mm', right: '10mm', bottom: '10mm', left: '10mm' }
+      margin: { top: '0.5cm', right: '0.5cm', bottom: '0.5cm', left: '0.5cm' }
     });
     
     const pdfBuffer = Buffer.from(rawPdf);

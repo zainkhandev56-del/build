@@ -113,7 +113,6 @@ model GeneralRate {
   item    Item     @relation(fields: [itemId], references: [id])
   subItem SubItem? @relation(fields: [subItemId], references: [id])
 
-  @@unique([cityId, itemId])
   @@map("general_rates")
 }
 

@@ -47,13 +47,30 @@ router.post('/', async (req, res) => {
     name = name.trim();
     if (!cityId) return res.status(400).json({ error: 'City is required for a party.' });
 
-    // Case-insensitive duplicate check within same city (SQLite doesn't support mode:'insensitive')
+    // Duplicate check: same name + city + item + subItem
     const allInCity = await prisma.party.findMany({
       where: { cityId: parseInt(cityId) },
       include: { city: true, item: true, subItem: true }
     });
-    const existing = allInCity.find(p => p.name.toLowerCase() === name.toLowerCase());
-    if (existing) return res.json(existing); // Return existing party silently for on-the-fly usage
+    const parsedItemId = itemId ? parseInt(itemId) : null;
+    const parsedSubItemId = subItemId ? parseInt(subItemId) : null;
+    const existing = allInCity.find(p =>
+      p.name.toLowerCase() === name.toLowerCase() &&
+      p.itemId === parsedItemId &&
+      p.subItemId === parsedSubItemId
+    );
+    if (existing) {
+      // If rates provided, update existing; otherwise return as-is (for on-the-fly usage in voucher)
+      if ((rent && parseInt(rent) > 0) || (labor && parseInt(labor) > 0)) {
+        const updated = await prisma.party.update({
+          where: { id: existing.id },
+          data: { rent: parseInt(rent) || 0, labor: parseInt(labor) || 0, biltyCharges: biltyCharges !== undefined ? parseInt(biltyCharges) || 0 : existing.biltyCharges, tt: tt !== undefined ? parseInt(tt) || 0 : existing.tt, ttEnabled: ttEnabled !== undefined ? ttEnabled : existing.ttEnabled, partyType: partyType || existing.partyType },
+          include: { city: true, item: true, subItem: true }
+        });
+        return res.json(updated);
+      }
+      return res.json(existing);
+    }
 
     const party = await prisma.party.create({
       data: {
