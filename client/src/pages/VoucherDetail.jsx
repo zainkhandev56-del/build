@@ -18,6 +18,7 @@ export default function VoucherDetail({ isAdmin }) {
 
   // Sort
   const [sortBy, setSortBy] = useState('default');
+  const [showTotalRent, setShowTotalRent] = useState(false); // false=unpaid, true=total
 
   // Party detail modal
   const [partyDetail, setPartyDetail] = useState(null);
@@ -176,6 +177,9 @@ export default function VoucherDetail({ isAdmin }) {
       unpaidCommission: sum(unpaid, 'commission'),
       paidRent: sum(paid, 'rent'),
       paidLabor: sum(paid, 'labor'),
+      paidBB: sum(paid, 'biltyCharges'),
+      paidTT: sum(paid, 'tt'),
+      paidAdvance: sum(paid, 'advance'),
       paidTotal: paid.reduce((s, b) => s + (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0), 0),
       allRent: sum(bilties, 'rent'),
       allLabor: sum(bilties, 'labor'),
@@ -243,95 +247,94 @@ export default function VoucherDetail({ isAdmin }) {
       </div>
 
       {/* ─── Summary Cards — all clickable ─── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10, marginBottom: 20 }}>
+        {/* Rent — switchable */}
+        <div onClick={() => setShowTotalRent(prev => !prev)}
+          style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid rgba(99,102,241,0.3)', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 4 }}>
+            {showTotalRent ? 'Total Rent' : 'Rent (Unpaid)'} <span style={{ fontSize: 9, color: '#818cf8' }}>⇄ click</span>
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#a5b4fc' }}>₨ {(showTotalRent ? computedTotals.allRent : computedTotals.unpaidRent).toLocaleString()}</div>
+        </div>
         {[
-          { label: 'Rent (Unpaid)', value: computedTotals.unpaidRent, color: '#a5b4fc', field: 'rent', title: 'Rent Details' },
-          { label: 'Labor', value: computedTotals.unpaidLabor, color: '#7dd3fc', field: 'labor', title: 'Labor Details' },
-          { label: 'BB', value: computedTotals.unpaidBB, color: '#fcd34d', field: 'biltyCharges', title: 'Bilty Charges Details' },
-          { label: 'TT', value: computedTotals.unpaidTT, color: '#86efac', field: 'tt', title: 'TT Details' },
-          { label: 'Advance (+)', value: computedTotals.unpaidAdvance, color: '#4ade80', field: 'advance', title: 'Advance Details' },
+          { label: 'Labor', value: computedTotals.allLabor, color: '#7dd3fc', field: 'labor', title: 'Labor Details' },
+          { label: 'BB', value: computedTotals.allBB, color: '#fcd34d', field: 'biltyCharges', title: 'BB Details' },
+          { label: 'TT', value: computedTotals.allTT, color: '#86efac', field: 'tt', title: 'TT Details' },
+          { label: 'Advance', value: computedTotals.allAdvance, color: '#4ade80', field: 'advance', title: 'Advance Details' },
         ].map((s, i) => (
           <div key={i} onClick={() => setDetailModal({ title: s.title, field: s.field, color: s.color })}
-            style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, textAlign: 'center', cursor: 'pointer', transition: 'all 0.2s' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{s.label}</div>
+            style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 4 }}>{s.label}</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: s.color }}>₨ {(s.value || 0).toLocaleString()}</div>
           </div>
         ))}
-        {/* Paid Rent */}
-        {computedTotals.paidRent > 0 && (
+        {/* Paid Net */}
+        {computedTotals.paidTotal > 0 && (
           <div onClick={() => setDetailModal({ title: 'Paid Bilties', field: '_paid', color: '#22c55e' })}
             style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>
-            <div style={{ fontSize: 11, color: '#4ade80', marginBottom: 4 }}>Paid Rent</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidRent.toLocaleString()}</div>
-            <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 2 }}>Excluded from delivery</div>
+            <div style={{ fontSize: 10, color: '#4ade80', marginBottom: 4 }}>Paid Net</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidTotal.toLocaleString()}</div>
+            <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 2 }}>Excluded</div>
           </div>
         )}
-        {/* Commission card */}
-        <div onClick={() => commissionBilties.length > 0 && setDetailModal({ title: 'Commission Bilties', field: 'commission', color: '#f87171' })}
+        {/* Commission */}
+        <div onClick={() => commissionBilties.length > 0 && setDetailModal({ title: 'Commission', field: 'commission', color: '#f87171' })}
           style={{ padding: '12px 10px', background: 'var(--bg-card)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, textAlign: 'center', cursor: commissionBilties.length > 0 ? 'pointer' : 'default' }}>
-          <div style={{ fontSize: 11, color: '#ef4444', marginBottom: 4 }}>Commission {commissionBilties.length > 0 && <span style={{ fontSize: 10 }}>({commissionBilties.length})</span>}</div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#f87171' }}>₨ {(computedTotals.unpaidCommission || 0).toLocaleString()}</div>
+          <div style={{ fontSize: 10, color: '#ef4444', marginBottom: 4 }}>Commission</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#f87171' }}>₨ {(computedTotals.allCommission || 0).toLocaleString()}</div>
         </div>
       </div>
 
-      {/* ─── Step-by-Step Breakdown ─── */}
+      {/* ─── Calculation Breakdown ─── */}
       <div className="card" style={{ marginBottom: 20, borderTop: '4px solid var(--primary)' }}>
-        {/* Breakdown rows */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>Total Rent (all bilties)</span>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>₨ {computedTotals.allRent.toLocaleString()}</span>
-          </div>
-          {computedTotals.paidRent > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-              <span style={{ color: '#4ade80', fontSize: 14 }}>− Paid Rent (excluded)</span>
-              <span style={{ fontWeight: 700, fontSize: 15, color: '#4ade80' }}>₨ {computedTotals.paidRent.toLocaleString()}</span>
+        {/* Left: breakdown | Right: result */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+          {/* Left — formula breakdown */}
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: 14 }}>
+              <span>Total Net (without paid)</span>
+              <span style={{ fontWeight: 700 }}>₨ {breakdown.unpaidGross.toLocaleString()}</span>
             </div>
-          )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
-            <span style={{ color: '#a5b4fc', fontSize: 14, fontWeight: 600 }}>= Unpaid Rent</span>
-            <span style={{ fontWeight: 800, fontSize: 15, color: '#a5b4fc' }}>₨ {computedTotals.unpaidRent.toLocaleString()}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>Net (Rent+Labor+BB+TT+Adv) unpaid</span>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>₨ {breakdown.unpaidGross.toLocaleString()}</span>
-          </div>
-          {computedTotals.unpaidCommission > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-              <span style={{ color: '#f87171', fontSize: 14 }}>Commission (as-is, not deducted)</span>
-              <span style={{ fontWeight: 700, fontSize: 15, color: '#f87171' }}>₨ {computedTotals.unpaidCommission.toLocaleString()}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Editable deductions */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 20, alignItems: 'end', padding: '16px 0', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label" style={{ fontSize: 13 }}>− Delivery Charges</label>
-            <input ref={deliveryRef} className="form-input" type="number" min="0" step="1"
-              value={deliveryCharges} onChange={e => { handleNumInput(setDeliveryCharges)(e); setDeliveryManuallySet(true); }}
-              onFocus={handleFocus} onKeyDown={e => handleFieldKeyDown(e, vehicleRentRef)}
-              disabled={!isOpen} style={{ fontSize: 18, fontWeight: 700 }} placeholder="" />
-            {voucher.city?.deliveryChargePercent > 0 && (
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                Suggested: ₨{suggestedDelivery} ({voucher.city.deliveryChargePercent}% of {voucher.city.deliveryChargeType === 'RENT' ? 'Unpaid Rent' : 'Net'})
+            {computedTotals.allCommission > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                <span>Commission (as-is)</span>
+                <span style={{ color: '#f87171' }}>₨ {computedTotals.allCommission.toLocaleString()}</span>
               </div>
             )}
+            <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
+              <div className="form-group" style={{ margin: '0 0 8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ fontSize: 13, color: '#ef4444' }}>− Delivery Charges</label>
+                  {voucher.city?.deliveryChargePercent > 0 && (
+                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Suggested: ₨{suggestedDelivery}</span>
+                  )}
+                </div>
+                <input ref={deliveryRef} className="form-input" type="number" min="0" step="1"
+                  value={deliveryCharges} onChange={e => { handleNumInput(setDeliveryCharges)(e); setDeliveryManuallySet(true); }}
+                  onFocus={handleFocus} onKeyDown={e => handleFieldKeyDown(e, vehicleRentRef)}
+                  disabled={!isOpen} style={{ fontSize: 16, fontWeight: 700, marginTop: 4 }} />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label style={{ fontSize: 13, color: '#ef4444' }}>− Given Rent (Vehicle)</label>
+                <input ref={vehicleRentRef} className="form-input" type="number" min="0" step="1"
+                  value={vehicleRent} onChange={handleNumInput(setVehicleRent)}
+                  onFocus={handleFocus}
+                  disabled={!isOpen} style={{ fontSize: 16, fontWeight: 700, marginTop: 4 }} />
+              </div>
+            </div>
           </div>
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label" style={{ fontSize: 13 }}>− Vehicle Rent</label>
-            <input ref={vehicleRentRef} className="form-input" type="number" min="0" step="1"
-              value={vehicleRent} onChange={handleNumInput(setVehicleRent)}
-              onFocus={handleFocus}
-              disabled={!isOpen} style={{ fontSize: 18, fontWeight: 700 }} placeholder="" />
-          </div>
-          <div style={{ textAlign: 'right', paddingBottom: 4 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>= Final Remaining</div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>
+
+          {/* Right — final result */}
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '16px', borderRadius: 12, background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.15)' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>= Remaining</div>
+            <div style={{ fontSize: 36, fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>
               ₨ {liveNetAmount.toLocaleString()}
             </div>
             {computedTotals.paidTotal > 0 && (
-              <div style={{ fontSize: 11, color: '#4ade80', marginTop: 4 }}>Paid: ₨ {computedTotals.paidTotal.toLocaleString()} (separate)</div>
+              <div style={{ marginTop: 12, padding: '8px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.15)', textAlign: 'center' }}>
+                <div style={{ fontSize: 10, color: '#4ade80' }}>Total Paid Net</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidTotal.toLocaleString()}</div>
+              </div>
             )}
           </div>
         </div>
@@ -468,7 +471,9 @@ export default function VoucherDetail({ isAdmin }) {
                   <td colSpan="7" style={{ color: '#4ade80' }}>PAID ({bilties.filter(b => b.isPaid).length} bilties — excluded from delivery)</td>
                   <td><span style={{ color: '#4ade80' }}>{computedTotals.paidRent.toLocaleString()}</span></td>
                   <td><span style={{ color: '#4ade80' }}>{computedTotals.paidLabor.toLocaleString()}</span></td>
-                  <td colSpan="3"></td>
+                  <td><span style={{ color: '#4ade80' }}>{computedTotals.paidBB.toLocaleString()}</span></td>
+                  <td><span style={{ color: '#4ade80' }}>{computedTotals.paidTT.toLocaleString()}</span></td>
+                  <td><span style={{ color: '#4ade80' }}>{computedTotals.paidAdvance.toLocaleString()}</span></td>
                   <td style={{ color: '#4ade80' }}>₨{computedTotals.paidTotal.toLocaleString()}</td>
                   <td></td>
                   {isOpen && <td></td>}

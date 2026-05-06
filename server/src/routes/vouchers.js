@@ -18,11 +18,13 @@ router.get('/', async (req, res) => {
     if (dayCloseStatus === 'closed') where.dayClosedAt = { not: null };
     if (dateFrom || dateTo) {
       where.voucherDate = {};
-      if (dateFrom) where.voucherDate.gte = new Date(dateFrom);
+      if (dateFrom) {
+        const fp = dateFrom.split('-');
+        where.voucherDate.gte = new Date(parseInt(fp[0]), parseInt(fp[1]) - 1, parseInt(fp[2]), 0, 0, 0, 0);
+      }
       if (dateTo) {
-        const dTo = new Date(dateTo);
-        dTo.setUTCHours(23, 59, 59, 999);
-        where.voucherDate.lte = dTo;
+        const tp = dateTo.split('-');
+        where.voucherDate.lte = new Date(parseInt(tp[0]), parseInt(tp[1]) - 1, parseInt(tp[2]), 23, 59, 59, 999);
       }
     }
 
@@ -63,15 +65,16 @@ router.get('/grouped-by-vehicle', async (req, res) => {
     const where = {};
     if (cityId) where.cityId = parseInt(cityId);
 
-    if (date) {
-      const d = new Date(date);
-      const dayStart = new Date(d); dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(d); dayEnd.setHours(23, 59, 59, 999);
-      where.voucherDate = { gte: dayStart, lte: dayEnd };
-    }
-
     // Only show day-closed vouchers for admin grouped view
     where.dayClosedAt = { not: null };
+
+    if (date) {
+      // Fix timezone: parse date parts to create local midnight
+      const parts = date.split('-');
+      const dayStart = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 0, 0, 0, 0);
+      const dayEnd = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59, 999);
+      where.voucherDate = { gte: dayStart, lte: dayEnd };
+    }
 
     const vouchers = await prisma.voucher.findMany({
       where,

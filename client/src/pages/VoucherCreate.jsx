@@ -29,6 +29,7 @@ export default function VoucherCreate() {
   const [editingBiltyId, setEditingBiltyId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [rateStatus, setRateStatus] = useState(null); // null, 'found', 'not-found', 'party-specific'
 
   // Sub-items for selected item
   const [availableSubItems, setAvailableSubItems] = useState([]);
@@ -37,7 +38,8 @@ export default function VoucherCreate() {
   const [subItemRates, setSubItemRates] = useState({}); // {[subItemId]: {rent, labor}}
 
   // Sort bilties
-  const [sortBy, setSortBy] = useState('default'); // default, subCity, party, rentDesc, rentAsc, netDesc
+  const [sortBy, setSortBy] = useState('default');
+  const [subCityOrder, setSubCityOrder] = useState([]); // custom ordered sub-city names
 
   useEffect(() => {
     Promise.all([
@@ -102,7 +104,7 @@ export default function VoucherCreate() {
     if (step !== 2 || !session?.cityId) return;
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
     setSelectedItemObj(matchItem || null);
-    if (!matchItem) return;
+    if (!matchItem) { setRateStatus(null); return; }
     // When multi sub-items are active, a separate useEffect handles rate calculation
     if ((matchItem.subItems || []).filter(s => s.isActive).length > 0) return;
 
@@ -128,21 +130,30 @@ export default function VoucherCreate() {
         const qty = parseInt(biltyForm.quantity) || 0;
         const rentRate = parseInt(res.data.rentRate || 0);
         const laborRate = parseInt(res.data.laborRate || 0);
+        const source = res.data.source || 'none';
+
+        // Set rate status for user feedback
+        if (source === 'none' || (rentRate === 0 && laborRate === 0)) {
+          setRateStatus('not-found');
+        } else if (source === 'party' || source === 'party-subitem') {
+          setRateStatus('party-specific');
+        } else {
+          setRateStatus('found');
+        }
+
         let calcRent, calcLabor;
         if (matchItem.chargeBy === 'WEIGHT') {
           calcRent = Math.round((qty / 40) * rentRate);
           calcLabor = Math.round((qty / 40) * laborRate);
         } else {
-          calcRent = qty * rentRate;
-          calcLabor = qty * laborRate;
+          calcRent = Math.round(qty * rentRate);
+          calcLabor = Math.round(qty * laborRate);
         }
-        // Rent/labor from rate, biltyCharges/TT from item-level (not sub-item)
         const updates = { rent: calcRent, labor: calcLabor };
-        // Only auto-fill biltyCharges/TT if they come from the rate and are > 0
         if (res.data.biltyCharges > 0) updates.biltyCharges = res.data.biltyCharges;
         if (res.data.tt > 0) updates.tt = res.data.tt;
         setBiltyForm(prev => ({ ...prev, ...updates }));
-      }).catch(() => {});
+      }).catch(() => { setRateStatus('not-found'); });
   }, [biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, biltyForm.subItemId, biltyForm.quantity, session?.cityId, items, parties, step]);
 
   // Multi sub-item rate calculation — lookups for each sub-item with qty > 0
@@ -187,8 +198,8 @@ export default function VoucherCreate() {
       let totalRent = 0, totalLabor = 0, totalQty = 0;
       const newRates = {};
       results.forEach(r => {
-        const rent = r.qty * r.rentRate;
-        const labor = r.qty * r.laborRate;
+        const rent = Math.round(r.qty * r.rentRate);
+        const labor = Math.round(r.qty * r.laborRate);
         totalRent += rent;
         totalLabor += labor;
         totalQty += r.qty;
@@ -230,18 +241,25 @@ export default function VoucherCreate() {
         setItems(prev => [...prev, matchItem]);
       }
 
-      // Create party with proper itemId so it shows correct type in party list
+      // Create RECEIVER party
       const typedPartyName = biltyForm.partyName.trim();
-      let partyRes = await partiesAPI.create({ name: typedPartyName, cityId: session.cityId, itemId: matchItem.id });
+      let partyRes = await partiesAPI.create({ name: typedPartyName, cityId: session.cityId, itemId: matchItem.id, partyType: 'RECEIVER' });
       const finalPartyId = partyRes.data.id;
       if (!parties.find(p => p.id === finalPartyId)) setParties(prev => [...prev, partyRes.data]);
+
+      // Create SENDER party if sender name provided
+      const senderName = biltyForm.senderName?.trim() || null;
+      if (senderName) {
+        const senderRes = await partiesAPI.create({ name: senderName, cityId: session.cityId, itemId: matchItem.id, partyType: 'SENDER' });
+        if (!parties.find(p => p.id === senderRes.data.id)) setParties(prev => [...prev, senderRes.data]);
+      }
 
       const biltyData = {
         biltyNumber: biltyForm.biltyNumber,
         partyId: finalPartyId,
         itemId: matchItem.id,
         subCity: biltyForm.subCity || null,
-        senderName: biltyForm.senderName?.trim() || null,
+        senderName: senderName,
         quantity: parseInt(biltyForm.quantity) || 0,
         weightQty: parseInt(biltyForm.weightQty) || 0,
         rent: parseInt(biltyForm.rent) || 0,
@@ -334,6 +352,22 @@ export default function VoucherCreate() {
     return list;
   }, [sessionBilties, sortBy]);
 
+  // Auto-detect sub-cities from bilties and sync with custom order
+  const allSubCities = useMemo(() => {
+    const set = new Set();
+    sessionBilties.filter(b => b.status !== 'CANCELLED' && b.subCity).forEach(b => set.add(b.subCity));
+    return [...set];
+  }, [sessionBilties]);
+
+  // Keep subCityOrder in sync (add new ones, remove deleted)
+  useEffect(() => {
+    setSubCityOrder(prev => {
+      const existing = prev.filter(sc => allSubCities.includes(sc));
+      const newOnes = allSubCities.filter(sc => !existing.includes(sc));
+      return [...existing, ...newOnes];
+    });
+  }, [allSubCities]);
+
   // Group by subCity for display
   const groupedBilties = useMemo(() => {
     if (sortBy !== 'subCity') return [{ key: 'all', label: null, bilties: sortedBilties }];
@@ -343,27 +377,35 @@ export default function VoucherCreate() {
       if (!groups[key]) groups[key] = [];
       groups[key].push(b);
     });
-    // Sort so that "no sub-city" group comes last
-    const entries = Object.entries(groups);
-    entries.sort((a, b) => {
-      if (a[0] === '__none__') return 1;
-      if (b[0] === '__none__') return -1;
-      return a[0].localeCompare(b[0]);
+    // Use custom order
+    const ordered = [];
+    subCityOrder.forEach(sc => {
+      if (groups[sc]) { ordered.push({ key: sc, label: sc, bilties: groups[sc] }); delete groups[sc]; }
     });
-    return entries.map(([key, bilties]) => ({ key, label: key === '__none__' ? 'No Sub-City' : key, bilties }));
-  }, [sortedBilties, sortBy]);
+    // Add any remaining (not in custom order)
+    Object.entries(groups).forEach(([key, bilties]) => {
+      if (key !== '__none__') ordered.push({ key, label: key, bilties });
+    });
+    // "No Sub-City" always last
+    if (groups['__none__']) ordered.push({ key: '__none__', label: 'No Sub-City', bilties: groups['__none__'] });
+    return ordered;
+  }, [sortedBilties, sortBy, subCityOrder]);
 
   // Per-unit rent & labor (calculated from current bilty form)
   const perUnitStats = useMemo(() => {
     const qty = parseInt(biltyForm.quantity) || 0;
     const rent = parseInt(biltyForm.rent) || 0;
     const labor = parseInt(biltyForm.labor) || 0;
-    if (qty <= 0) return null;
+    if (qty <= 0 || rent <= 0) return null;
+    const isWeight = selectedItemObj?.chargeBy === 'WEIGHT';
+    const divider = isWeight ? (qty / 40) : qty;
+    if (divider <= 0) return null;
     return {
-      perUnitRent: Math.round(rent / qty),
-      perUnitLabor: Math.round(labor / qty),
+      perUnitRent: Math.round(rent / divider),
+      perUnitLabor: Math.round(labor / divider),
+      label: isWeight ? 'Per Maund (40kg)' : 'Per Unit',
     };
-  }, [biltyForm.quantity, biltyForm.rent, biltyForm.labor]);
+  }, [biltyForm.quantity, biltyForm.rent, biltyForm.labor, selectedItemObj]);
 
   const qtyLabel = selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity';
 
@@ -443,10 +485,10 @@ export default function VoucherCreate() {
                 {perUnitStats && (
                   <>
                     <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(99,102,241,0.1)', color: '#a5b4fc', fontWeight: 600 }}>
-                      Per Unit R: ₨{perUnitStats.perUnitRent}
+                      {perUnitStats.label} R: ₨{perUnitStats.perUnitRent}
                     </span>
                     <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 4, background: 'rgba(14,165,233,0.1)', color: '#7dd3fc', fontWeight: 600 }}>
-                      Per Unit L: ₨{perUnitStats.perUnitLabor}
+                      {perUnitStats.label} L: ₨{perUnitStats.perUnitLabor}
                     </span>
                   </>
                 )}
@@ -468,25 +510,37 @@ export default function VoucherCreate() {
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Item</label>
-                  <input className="form-input" list="item-opts" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value, subItemId: '', partyName: '', senderName: ''}))} placeholder="Select item..." required />
-                  <datalist id="item-opts">
-                    {items.map(i => <option key={i.id} value={i.name} />)}
-                  </datalist>
+                  <select className="form-select" value={biltyForm.itemName} onChange={e => setBiltyForm(f => ({...f, itemName: e.target.value, subItemId: '', partyName: '', senderName: ''}))} required>
+                    <option value="">Select item...</option>
+                    {items.map(i => <option key={i.id} value={i.name}>{i.name} {(i.subItems || []).filter(s => s.isActive).length > 0 ? `(${(i.subItems || []).filter(s => s.isActive).length} sub)` : ''}</option>)}
+                  </select>
                 </div>
                 {/* Sub-item dropdown hidden — multi sub-item qty section shown below */}
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Sender</label>
-                  <input className="form-input" list="sender-opts" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} placeholder={selectedItemObj ? 'Sender...' : 'Select item first'} disabled={!selectedItemObj} />
-                  <datalist id="sender-opts">
-                    {senderParties.map(p => <option key={p.id} value={p.name} />)}
-                  </datalist>
+                  <select className="form-select" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} disabled={!selectedItemObj}>
+                    <option value="">{selectedItemObj ? 'Select sender...' : 'Select item first'}</option>
+                    {senderParties.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                    <option value="__new__">+ Add New Sender</option>
+                  </select>
+                  {biltyForm.senderName === '__new__' && (
+                    <input className="form-input" style={{ marginTop: 6 }} autoFocus placeholder="Type new sender name..."
+                      onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value === '' ? '__new__' : e.target.value}))}
+                      onBlur={e => { if (!e.target.value.trim()) setBiltyForm(f => ({...f, senderName: ''})); }} />
+                  )}
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Receiver</label>
-                  <input className="form-input" list="receiver-opts" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} placeholder={selectedItemObj ? 'Receiver...' : 'Select item first'} disabled={!selectedItemObj} required />
-                  <datalist id="receiver-opts">
-                    {receiverParties.map(p => <option key={p.id} value={p.name} />)}
-                  </datalist>
+                  <select className="form-select" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} disabled={!selectedItemObj} required>
+                    <option value="">{selectedItemObj ? 'Select receiver...' : 'Select item first'}</option>
+                    {receiverParties.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                    <option value="__new__">+ Add New Receiver</option>
+                  </select>
+                  {biltyForm.partyName === '__new__' && (
+                    <input className="form-input" style={{ marginTop: 6 }} autoFocus placeholder="Type new receiver name..."
+                      onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value === '' ? '__new__' : e.target.value}))}
+                      onBlur={e => { if (!e.target.value.trim()) setBiltyForm(f => ({...f, partyName: ''})); }} />
+                  )}
                 </div>
                 {/* Single Quantity field — hidden when item has sub-items */}
                 {availableSubItems.length === 0 && (
@@ -590,6 +644,19 @@ export default function VoucherCreate() {
                   </button>
                 </div>
               </div>
+              {/* Rate status indicator */}
+              {rateStatus && (
+                <div style={{
+                  marginTop: 10, padding: '8px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+                  background: rateStatus === 'not-found' ? 'rgba(239,68,68,0.1)' : rateStatus === 'party-specific' ? 'rgba(245,158,11,0.1)' : 'rgba(34,197,94,0.1)',
+                  border: `1px solid ${rateStatus === 'not-found' ? 'rgba(239,68,68,0.2)' : rateStatus === 'party-specific' ? 'rgba(245,158,11,0.2)' : 'rgba(34,197,94,0.2)'}`,
+                  color: rateStatus === 'not-found' ? '#f87171' : rateStatus === 'party-specific' ? '#fbbf24' : '#4ade80',
+                }}>
+                  {rateStatus === 'not-found' && '⚠ No rate configured for this item in this city. Please set rate in Rate Management first, or enter rent/labor manually.'}
+                  {rateStatus === 'party-specific' && '✓ Using party-specific rate'}
+                  {rateStatus === 'found' && '✓ Using general rate'}
+                </div>
+              )}
             </form>
           </div>
 
@@ -615,6 +682,28 @@ export default function VoucherCreate() {
               </div>
             </div>
 
+
+            {/* Sub-city order controls */}
+            {sortBy === 'subCity' && subCityOrder.length > 0 && (
+              <div style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.12)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#a5b4fc', marginBottom: 6 }}>Sub-City Order (drag to reorder)</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {subCityOrder.map((sc, idx) => (
+                    <div key={sc} style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 8px', borderRadius: 6, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)' }}>
+                      <button type="button" onClick={() => {
+                        if (idx === 0) return;
+                        const arr = [...subCityOrder]; [arr[idx-1], arr[idx]] = [arr[idx], arr[idx-1]]; setSubCityOrder(arr);
+                      }} style={{ background: 'none', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? 'var(--border)' : '#818cf8', fontSize: 12, padding: 0 }}>▲</button>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: '#a5b4fc', padding: '0 4px' }}>{sc}</span>
+                      <button type="button" onClick={() => {
+                        if (idx === subCityOrder.length - 1) return;
+                        const arr = [...subCityOrder]; [arr[idx], arr[idx+1]] = [arr[idx+1], arr[idx]]; setSubCityOrder(arr);
+                      }} style={{ background: 'none', border: 'none', cursor: idx === subCityOrder.length - 1 ? 'default' : 'pointer', color: idx === subCityOrder.length - 1 ? 'var(--border)' : '#818cf8', fontSize: 12, padding: 0 }}>▼</button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {sortedBilties.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>No bilties added yet.</div>
@@ -645,13 +734,13 @@ export default function VoucherCreate() {
                       return (
                         <div key={b.id} style={{
                           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                          padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)',
+                          padding: '12px 16px', borderRadius: 10, border: '1px solid var(--border)',
                           background: editingBiltyId === b.id ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
                           opacity: b.isFree ? 0.5 : 1,
                         }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
                             {/* Bilty number */}
-                            <span style={{ fontWeight: 700, fontSize: 14, minWidth: 40 }}>{b.biltyNumber}</span>
+                            <span style={{ fontWeight: 700, fontSize: 16, minWidth: 45 }}>{b.biltyNumber}</span>
                             {/* Free / Paid / TT icons */}
                             {b.isFree && (
                               <span title="Free" style={{ display: 'inline-flex', alignItems: 'center', padding: '1px 5px', borderRadius: 4, background: 'rgba(147,51,234,0.1)', color: '#9333ea' }}>
@@ -674,8 +763,8 @@ export default function VoucherCreate() {
                               color: rateType === 'S' ? '#f59e0b' : '#6366f1',
                             }}>{rateType}</span>
                             {/* Party & item info */}
-                            <span style={{ fontSize: 13, fontWeight: 500 }}>{b.party?.name}</span>
-                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.item?.name}</span>
+                            <span style={{ fontSize: 15, fontWeight: 600 }}>{b.party?.name}</span>
+                            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{b.item?.name}</span>
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               {b.item?.chargeBy === 'WEIGHT'
                                 ? `${b.quantity}kg${b.weightQty > 0 ? ` / ${b.weightQty} units` : ''}`
@@ -691,7 +780,7 @@ export default function VoucherCreate() {
                               {b.advance > 0 && <span style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(34,197,94,0.1)', color: '#4ade80', fontWeight: 700, fontSize: 13 }}>+{b.advance}</span>}
                             </div>
                             {/* Net amount — prominent */}
-                            <span style={{ fontSize: 17, fontWeight: 800, color: '#22c55e', minWidth: 90, textAlign: 'right' }}>
+                            <span style={{ fontSize: 18, fontWeight: 800, color: '#22c55e', minWidth: 100, textAlign: 'right' }}>
                               ₨{bNet.toLocaleString()}
                             </span>
                             <div style={{ display: 'flex', gap: 2 }}>

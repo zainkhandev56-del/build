@@ -25,6 +25,7 @@ export default function VoucherList({ isAdmin }) {
   const [adminDate, setAdminDate] = useState(new Date().toISOString().split('T')[0]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [showPaidBilties, setShowPaidBilties] = useState(false);
+  const [detailPaidModal, setDetailPaidModal] = useState(null);
   const [paidBilties, setPaidBilties] = useState([]);
 
   function loadVouchers() {
@@ -243,6 +244,9 @@ export default function VoucherList({ isAdmin }) {
           <button className="btn-secondary" onClick={loadPaidBilties} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <DollarSign size={14} /> Paid Bilties
           </button>
+          <button className={adminDate ? 'btn-secondary' : 'btn-primary'} onClick={() => setAdminDate('')} style={{ fontSize: 12, height: 36, whiteSpace: 'nowrap' }}>
+            All Dates
+          </button>
           <input className="form-input" type="date" value={adminDate} onChange={e => setAdminDate(e.target.value)} style={{ width: 170 }} />
           <Link to="/voucher/new" className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>+ Generate Voucher</Link>
         </div>
@@ -253,7 +257,7 @@ export default function VoucherList({ isAdmin }) {
       ) : adminGroups.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 50, color: 'var(--text-muted)' }}>
           <Truck size={48} style={{ opacity: 0.2, marginBottom: 12 }} />
-          <p style={{ fontSize: 16 }}>No day-closed vouchers for this date.</p>
+          <p style={{ fontSize: 16 }}>{adminDate ? 'No day-closed vouchers for this date.' : 'No day-closed vouchers found.'}</p>
           <p style={{ fontSize: 13 }}>Operator must close the day first.</p>
         </div>
       ) : (
@@ -273,100 +277,253 @@ export default function VoucherList({ isAdmin }) {
                 </div>
               </div>
 
-              {/* Summary Cards */}
-              <div style={{ padding: '12px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 }}>
-                {[
-                  { label: 'Rent', value: g.totalRent },
-                  { label: 'Labor', value: g.totalLabor },
-                  { label: 'Commission', value: g.totalCommission },
-                  { label: 'TT', value: g.totalTt },
-                  { label: 'Bilty Chg.', value: g.totalBiltyCharges },
-                  { label: 'Advance', value: g.totalAdvance, color: '#22c55e' },
-                  { label: 'Net Amount', value: g.grandTotal, color: 'var(--primary)', bold: true },
-                ].map((s, i) => (
-                  <div key={i} style={{ padding: '8px 6px', background: 'rgba(0,0,0,0.06)', borderRadius: 8, textAlign: 'center' }}>
-                    <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{s.label}</div>
-                    <div style={{ fontSize: s.bold ? 16 : 14, fontWeight: 700, color: s.color || 'var(--text-primary)' }}>₨ {(s.value || 0).toLocaleString()}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Vehicle Calculation Bar */}
-              <div style={{ margin: '0 20px 12px', padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(118,75,162,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Total Rent</div>
-                    <div style={{ fontSize: 16, fontWeight: 700 }}>₨ {(g.totalRent || 0).toLocaleString()}</div>
-                  </div>
-                  <span style={{ fontSize: 18, color: 'var(--text-muted)' }}>−</span>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Delivery</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#ef4444' }}>₨ {(g.totalDeliveryCharges || 0).toLocaleString()}</div>
-                  </div>
-                  <span style={{ fontSize: 18, color: 'var(--text-muted)' }}>−</span>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Vehicle Rent</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#ef4444' }}>₨ {(g.totalVehicleRent || 0).toLocaleString()}</div>
-                  </div>
-                  <span style={{ fontSize: 18, color: 'var(--text-muted)' }}>=</span>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Remaining</div>
-                    <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--primary)' }}>
-                      ₨ {((g.totalRent || 0) - (g.totalDeliveryCharges || 0) - (g.totalVehicleRent || 0)).toLocaleString()}
+              {/* Vehicle Summary — all calculated values */}
+              {(() => {
+                const R = g.totalRent||0, D = g.totalDeliveryCharges||0, C = g.totalCommission||0, G = g.totalVehicleRent||0;
+                const L = g.totalLabor||0, TT = g.totalTt||0, BB = g.totalBiltyCharges||0, A = g.totalAdvance||0;
+                const afterDel = R-D, afterComm = afterDel-C;
+                const totalNet = R+L+BB+TT+A, remaining = afterComm-G+BB+TT;
+                return (
+                  <div style={{ padding: '10px 16px', display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {[
+                      { l: 'Rent', v: R, c: '#a5b4fc' },
+                      { l: 'Delivery', v: D, c: '#ef4444' },
+                      { l: 'After Del', v: afterDel, c: '#a5b4fc' },
+                      { l: 'Comm', v: C, c: '#f87171' },
+                      { l: 'After Comm', v: afterComm, c: '#a5b4fc' },
+                      { l: 'Given', v: G, c: '#ef4444' },
+                      { l: 'After Adj.', v: afterComm - G, c: '#fbbf24' },
+                      { l: 'Labor', v: L, c: '#7dd3fc' },
+                      { l: 'TT', v: TT, c: '#86efac' },
+                      { l: 'BB', v: BB, c: '#fcd34d' },
+                      { l: 'Adv', v: A, c: '#4ade80' },
+                      { l: 'Net', v: totalNet, c: 'var(--primary)', bold: true },
+                      { l: 'Remaining', v: remaining, c: '#22c55e', bold: true },
+                    ].map((s, i) => (
+                      <div key={i} style={{ padding: '4px 8px', borderRadius: 6, background: s.bold ? 'rgba(34,197,94,0.08)' : 'rgba(0,0,0,0.08)', textAlign: 'center', minWidth: 60 }}>
+                        <div style={{ fontSize: 7, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>{s.l}</div>
+                        <div style={{ fontSize: s.bold ? 13 : 11, fontWeight: 700, color: s.c }}>₨{(s.v||0).toLocaleString()}</div>
+                      </div>
+                    ))}
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, fontSize: 11 }}>
+                      <span style={{ color: '#7dd3fc' }}>Labor: <b>₨{L.toLocaleString()}</b></span>
+                      <span style={{ color: '#4ade80' }}>Adv: <b>₨{A.toLocaleString()}</b></span>
+                      <span style={{ fontWeight: 700 }}>Remaining: <span style={{ color: '#22c55e' }}>₨{remaining.toLocaleString()}</span></span>
+                    </div>
+                    {/* Profit Calculation */}
+                    <div style={{ marginTop: 10, padding: '12px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(34,197,94,0.06), rgba(99,102,241,0.04))', border: '1px solid rgba(34,197,94,0.15)' }}>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>Company Profit Calculation</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+                        <span>₨{R.toLocaleString()}</span>
+                        <span style={{ color: '#ef4444' }}>− ₨{D.toLocaleString()}</span>
+                        <span style={{ color: '#ef4444' }}>− ₨{C.toLocaleString()}</span>
+                        <span style={{ color: '#ef4444' }}>− ₨{G.toLocaleString()}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>=</span>
+                        <span style={{ fontWeight: 700, color: '#fbbf24' }}>₨{(R - D - C - G).toLocaleString()}</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>(Rent Profit)</span>
+                        <span style={{ color: '#4ade80' }}>+ ₨{BB.toLocaleString()}</span>
+                        <span style={{ color: '#86efac' }}>+ ₨{TT.toLocaleString()}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>=</span>
+                        <span style={{ fontWeight: 800, fontSize: 16, color: '#22c55e', padding: '2px 12px', borderRadius: 6, background: 'rgba(34,197,94,0.1)' }}>
+                          ₨{(R - D - C - G + BB + TT).toLocaleString()}
+                        </span>
+                        <span style={{ color: '#22c55e', fontWeight: 700, fontSize: 11 }}>Total Company Profit</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Voucher Table */}
               <div style={{ padding: '0 20px 16px' }}>
                 <div className="table-wrapper">
                   <table>
                     <thead>
-                      <tr>
-                        <th>Voucher</th><th>City</th><th>Bilties</th><th>Rent</th><th>Labor</th><th>Comm.</th><th>TT</th><th>Adv.</th><th>Net</th><th></th>
+                      <tr style={{ fontSize: 10 }}>
+                        <th>ID</th><th>City</th><th>Bilties</th>
+                        <th>Rent</th><th>Delivery</th><th>After Del.</th>
+                        <th>Comm.</th><th>After Comm.</th><th>Given</th>
+                        <th>Labor</th><th>TT</th><th>BB</th><th>Adv.</th>
+                        <th style={{ color: '#22c55e' }}>Net</th><th style={{ color: '#4ade80' }}>Remaining</th><th></th>
                       </tr>
                     </thead>
                     <tbody>
-                      {g.vouchers.map(v => (
+                      {g.vouchers.map(v => {
+                        const rent = v.totalRent||0;
+                        const del = v.deliveryCharges||0;
+                        const afterDel = rent - del;
+                        const comm = v.totalCommission||0;
+                        const afterComm = afterDel - comm;
+                        const given = v.vehicleRent||0;
+                        const labor = v.totalLabor||0;
+                        const tt = v.totalTt||0;
+                        const bb = v.totalBiltyCharges||0;
+                        const adv = v.totalAdvance||0;
+                        const totalNet = rent + labor + bb + tt + adv;
+                        const remaining = afterComm - given + bb + tt;
+                        return (
                         <tr key={v.id}>
                           <td style={{ fontWeight: 600 }}>#{v.id}</td>
                           <td>{v.city?.name}</td>
                           <td>{(v.bilties || []).length}</td>
-                          <td>₨ {(v.totalRent || 0).toLocaleString()}</td>
-                          <td>₨ {(v.totalLabor || 0).toLocaleString()}</td>
-                          <td>₨ {(v.totalCommission || 0).toLocaleString()}</td>
-                          <td>₨ {(v.totalTt || 0).toLocaleString()}</td>
-                          <td style={{ color: '#22c55e' }}>₨ {(v.totalAdvance || 0).toLocaleString()}</td>
-                          <td style={{ fontWeight: 700 }}>₨ {(v.grandTotal || 0).toLocaleString()}</td>
-                          <td>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm"><Eye size={13} /></Link>
-                              {v.status !== 'CANCELLED' && (
-                                <button onClick={() => setCancelTarget(v.id)} className="btn-danger btn-sm" style={{ fontSize: 11 }}>Cancel</button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                          <td>₨{rent.toLocaleString()}</td>
+                          <td style={{ color: '#f59e0b' }}>₨{del.toLocaleString()}</td>
+                          <td style={{ color: '#a5b4fc' }}>₨{afterDel.toLocaleString()}</td>
+                          <td style={{ color: '#f87171' }}>₨{comm.toLocaleString()}</td>
+                          <td style={{ color: '#a5b4fc' }}>₨{afterComm.toLocaleString()}</td>
+                          <td style={{ color: '#ef4444' }}>₨{given.toLocaleString()}</td>
+                          <td>₨{labor.toLocaleString()}</td>
+                          <td>₨{tt.toLocaleString()}</td>
+                          <td>₨{bb.toLocaleString()}</td>
+                          <td style={{ color: '#4ade80' }}>₨{adv.toLocaleString()}</td>
+                          <td style={{ fontWeight: 700, color: '#22c55e' }}>₨{totalNet.toLocaleString()}</td>
+                          <td style={{ fontWeight: 700, color: '#4ade80' }}>₨{remaining.toLocaleString()}</td>
+                          <td><Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm"><Eye size={13} /></Link></td>
+                        </tr>);
+                      })}
                       {/* Totals */}
+                      {(() => {
+                        const tRent=g.totalRent||0, tDel=g.totalDeliveryCharges||0, tComm=g.totalCommission||0, tGiven=g.totalVehicleRent||0;
+                        const tAfterDel=tRent-tDel, tAfterComm=tAfterDel-tComm;
+                        const tLabor=g.totalLabor||0, tTT=g.totalTt||0, tBB=g.totalBiltyCharges||0, tAdv=g.totalAdvance||0;
+                        const tNet=tRent+tLabor+tBB+tTT+tAdv, tRemaining=tAfterComm-tGiven+tBB+tTT;
+                        return (
                       <tr style={{ fontWeight: 700, background: 'rgba(99,102,241,0.04)', borderTop: '2px solid var(--border)' }}>
                         <td colSpan="2">TOTAL</td>
                         <td>{g.biltyCount}</td>
-                        <td>₨ {(g.totalRent || 0).toLocaleString()}</td>
-                        <td>₨ {(g.totalLabor || 0).toLocaleString()}</td>
-                        <td>₨ {(g.totalCommission || 0).toLocaleString()}</td>
-                        <td>₨ {(g.totalTt || 0).toLocaleString()}</td>
-                        <td style={{ color: '#22c55e' }}>₨ {(g.totalAdvance || 0).toLocaleString()}</td>
-                        <td style={{ color: 'var(--primary)' }}>₨ {(g.grandTotal || 0).toLocaleString()}</td>
+                        <td>₨{tRent.toLocaleString()}</td>
+                        <td style={{ color: '#f59e0b' }}>₨{tDel.toLocaleString()}</td>
+                        <td style={{ color: '#a5b4fc' }}>₨{tAfterDel.toLocaleString()}</td>
+                        <td style={{ color: '#f87171' }}>₨{tComm.toLocaleString()}</td>
+                        <td style={{ color: '#a5b4fc' }}>₨{tAfterComm.toLocaleString()}</td>
+                        <td style={{ color: '#ef4444' }}>₨{tGiven.toLocaleString()}</td>
+                        <td>₨{tLabor.toLocaleString()}</td>
+                        <td>₨{tTT.toLocaleString()}</td>
+                        <td>₨{tBB.toLocaleString()}</td>
+                        <td style={{ color: '#4ade80' }}>₨{tAdv.toLocaleString()}</td>
+                        <td style={{ color: '#22c55e' }}>₨{tNet.toLocaleString()}</td>
+                        <td style={{ color: '#4ade80' }}>₨{tRemaining.toLocaleString()}</td>
                         <td></td>
-                      </tr>
+                      </tr>);
+                      })()}
                     </tbody>
                   </table>
                 </div>
               </div>
             </div>
           ))}
+
+          {/* ═══ Day-wise Report — Sum of all vehicles ═══ */}
+          {adminGroups.length > 0 && (() => {
+            let dR=0,dD=0,dC=0,dG=0,dL=0,dTT=0,dBB=0,dA=0,dPaid=0;
+            const paidBiltyList = [];
+            adminGroups.forEach(g => {
+              dR+=g.totalRent||0; dD+=g.totalDeliveryCharges||0; dC+=g.totalCommission||0;
+              dG+=g.totalVehicleRent||0; dL+=g.totalLabor||0; dTT+=g.totalTt||0;
+              dBB+=g.totalBiltyCharges||0; dA+=g.totalAdvance||0;
+              (g.vouchers||[]).forEach(v => (v.bilties||[]).forEach(b => {
+                if (b.isPaid) { dPaid += (b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0); paidBiltyList.push(b); }
+              }));
+            });
+            const profitByRent = dR - dD - dC - dG;
+            const totalProfit = profitByRent + dBB + dTT;
+            const totalNet = dR + dL + dBB + dTT + dA;
+            const remaining = totalNet - dD - dC - dG;
+
+            return (
+              <div style={{ marginTop: 24, borderRadius: 14, border: '2px solid var(--primary)', background: 'var(--bg-card)', overflow: 'hidden' }}>
+                <div style={{ padding: '16px 20px', background: 'rgba(99,102,241,0.06)', borderBottom: '1px solid var(--border)' }}>
+                  <h3 style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>Daily Report — {adminDate || 'All Dates'}</h3>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>Combined data of all {adminGroups.length} vehicles</p>
+                </div>
+
+                <div style={{ padding: '16px 20px' }}>
+                  {/* Paid amount — clickable */}
+                  {dPaid > 0 && (
+                    <div onClick={() => setDetailPaidModal(paidBiltyList)} style={{ cursor: 'pointer', marginBottom: 12, padding: '10px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 13, color: '#4ade80' }}>Total Paid Amount <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>(click for details)</span></span>
+                      <span style={{ fontSize: 18, fontWeight: 800, color: '#22c55e' }}>₨ {dPaid.toLocaleString()}</span>
+                    </div>
+                  )}
+
+                  {/* Summary grid */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 16 }}>
+                    {[
+                      { l: 'Total Rent (w/ Paid)', v: dR, c: '#a5b4fc', highlight: true },
+                      { l: 'Profit by Rent', v: profitByRent, c: '#fbbf24', highlight: true },
+                      { l: 'Total Company Profit', v: totalProfit, c: '#22c55e', highlight: true },
+                      { l: 'Total Delivery', v: dD, c: '#ef4444' },
+                      { l: 'Commission', v: dC, c: '#f87171' },
+                      { l: 'Labor', v: dL, c: '#7dd3fc' },
+                      { l: 'BB', v: dBB, c: '#fcd34d' },
+                      { l: 'TT', v: dTT, c: '#86efac' },
+                      { l: 'Advance', v: dA, c: '#4ade80' },
+                      { l: 'Remaining Net', v: remaining, c: '#22c55e', highlight: true },
+                    ].map((s, i) => (
+                      <div key={i} style={{
+                        padding: '10px 12px', borderRadius: 10, textAlign: 'center',
+                        background: s.highlight ? `${s.c}12` : 'rgba(0,0,0,0.06)',
+                        border: s.highlight ? `1px solid ${s.c}30` : '1px solid var(--border)',
+                      }}>
+                        <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>{s.l}</div>
+                        <div style={{ fontSize: s.highlight ? 18 : 15, fontWeight: 700, color: s.c }}>₨ {(s.v||0).toLocaleString()}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Profit formula */}
+                  <div style={{ padding: '10px 14px', borderRadius: 8, background: 'rgba(34,197,94,0.04)', border: '1px dashed rgba(34,197,94,0.2)', fontSize: 12, color: 'var(--text-muted)' }}>
+                    <b style={{ color: 'var(--text-primary)' }}>Profit Formula:</b>{' '}
+                    Rent ₨{dR.toLocaleString()} − Delivery ₨{dD.toLocaleString()} − Commission ₨{dC.toLocaleString()} − Given ₨{dG.toLocaleString()} = <b style={{ color: '#fbbf24' }}>₨{profitByRent.toLocaleString()}</b> (Rent Profit) + BB ₨{dBB.toLocaleString()} + TT ₨{dTT.toLocaleString()} = <b style={{ color: '#22c55e', fontSize: 14 }}>₨{totalProfit.toLocaleString()} Total Profit</b>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Paid bilties detail modal */}
+      {detailPaidModal && (
+        <div className="modal-overlay" onClick={() => setDetailPaidModal(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750, maxHeight: '80vh', overflow: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Paid Bilties Detail ({detailPaidModal.length})</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setDetailPaidModal(null)}>✕</button>
+            </div>
+            <div className="table-wrapper">
+              <table>
+                <thead><tr><th>Bilty#</th><th>Party</th><th>Item</th><th>Rent</th><th>Labor</th><th>BB</th><th>TT</th><th>Adv</th><th style={{ color: '#22c55e' }}>Net</th></tr></thead>
+                <tbody>
+                  {detailPaidModal.map(b => {
+                    const net = (b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0);
+                    return (
+                      <tr key={b.id}>
+                        <td style={{ fontWeight: 600 }}>{b.biltyNumber}</td>
+                        <td>{b.party?.name}</td>
+                        <td>{b.item?.name}</td>
+                        <td>₨{(b.rent||0).toLocaleString()}</td>
+                        <td>₨{(b.labor||0).toLocaleString()}</td>
+                        <td>₨{(b.biltyCharges||0).toLocaleString()}</td>
+                        <td>₨{(b.tt||0).toLocaleString()}</td>
+                        <td>₨{(b.advance||0).toLocaleString()}</td>
+                        <td style={{ fontWeight: 700, color: '#22c55e' }}>₨{net.toLocaleString()}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr style={{ fontWeight: 700, borderTop: '2px solid var(--border)' }}>
+                    <td colSpan="3">TOTAL</td>
+                    <td>₨{detailPaidModal.reduce((s,b)=>s+(b.rent||0),0).toLocaleString()}</td>
+                    <td>₨{detailPaidModal.reduce((s,b)=>s+(b.labor||0),0).toLocaleString()}</td>
+                    <td>₨{detailPaidModal.reduce((s,b)=>s+(b.biltyCharges||0),0).toLocaleString()}</td>
+                    <td>₨{detailPaidModal.reduce((s,b)=>s+(b.tt||0),0).toLocaleString()}</td>
+                    <td>₨{detailPaidModal.reduce((s,b)=>s+(b.advance||0),0).toLocaleString()}</td>
+                    <td style={{ color: '#22c55e' }}>₨{detailPaidModal.reduce((s,b)=>s+(b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0),0).toLocaleString()}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

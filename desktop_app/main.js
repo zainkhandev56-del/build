@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs');
@@ -133,6 +133,26 @@ function startServices() {
     }
   });
 }
+
+// IPC handlers for file/folder dialogs
+ipcMain.handle('select-directory', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'],
+    title: 'Select Backup Folder',
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+ipcMain.handle('select-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    title: 'Select Backup File',
+    filters: [{ name: 'Database', extensions: ['db'] }],
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+ipcMain.handle('get-app-version', () => app.getVersion());
 
 app.whenReady().then(() => {
   startServices().then(() => {

@@ -21,6 +21,11 @@ export default function PartyManager() {
   const [availableSubItems, setAvailableSubItems] = useState([]);
   const [subItemRates, setSubItemRates] = useState([]); // [{subItemId, name, rent, labor}]
   const [generalRates, setGeneralRates] = useState([]);
+  const [expandedItems, setExpandedItems] = useState({});
+  const [itemTab, setItemTab] = useState({});
+  const [itemTypeTab, setItemTypeTab] = useState({});
+  const [selectedItemFilter, setSelectedItemFilter] = useState('all'); // 'all' or itemName
+  const [perItemSort, setPerItemSort] = useState({}); // {[itemName]: 'name-asc'}
 
   // Sort
   const [sortBy, setSortBy] = useState('name-asc');
@@ -74,7 +79,8 @@ export default function PartyManager() {
     if (!selectedCity) return [];
     let list = allParties.filter(p => String(p.cityId) === String(selectedCity));
     if (searchQuery.trim()) {
-      list = list.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()));
+      const q = searchQuery.toLowerCase();
+      list = list.filter(p => p.name.toLowerCase().includes(q) || (p.item?.name || '').toLowerCase().includes(q));
     }
     // Filter by type
     if (sortBy === 'sender') list = list.filter(p => p.partyType === 'SENDER');
@@ -379,12 +385,12 @@ export default function PartyManager() {
       {/* ─── Party List — Card Style ─── */}
       {selectedCity && (
         <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ fontSize: 16, margin: 0 }}>
               {cityGroups[selectedCity]?.name} — Parties <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({cityParties.length})</span>
             </h3>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <div style={{ position: 'relative', width: 160 }}>
+              <div style={{ position: 'relative', width: 155 }}>
                 <ArrowUpDown size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
                 <select className="form-select" value={sortBy} onChange={e => setSortBy(e.target.value)}
                   style={{ paddingLeft: 32, fontSize: 13, height: 36, appearance: 'auto' }}>
@@ -395,7 +401,7 @@ export default function PartyManager() {
               </div>
               <div style={{ position: 'relative', width: 200 }}>
                 <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
-                <input className="form-input" placeholder="Search..." style={{ paddingLeft: 30, fontSize: 13 }}
+                <input className="form-input" placeholder="Search party or item..." style={{ paddingLeft: 30, fontSize: 13 }}
                   value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
               </div>
               <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4, height: 36, whiteSpace: 'nowrap' }}>
@@ -404,210 +410,357 @@ export default function PartyManager() {
             </div>
           </div>
 
+          {/* Horizontal item tabs */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 14, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+            <button type="button" onClick={() => {
+              const allNames = ['all', ...groupedParties.map(g => g.itemName)];
+              const idx = allNames.indexOf(selectedItemFilter);
+              const prev = idx > 0 ? allNames[idx - 1] : allNames[allNames.length - 1];
+              setSelectedItemFilter(prev);
+              if (prev !== 'all') setExpandedItems(p => ({ ...p, [prev]: true }));
+            }}
+              style={{ background: 'rgba(99,102,241,0.1)', border: 'none', borderRight: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>◀</button>
+            <div id="item-tabs-scroll" style={{ display: 'flex', flex: 1, overflowX: 'auto', scrollBehavior: 'smooth', msOverflowStyle: 'none', scrollbarWidth: 'none' }}>
+              <button onClick={() => setSelectedItemFilter('all')}
+                style={{
+                  padding: '10px 18px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, flex: 1, minWidth: 'fit-content',
+                  background: selectedItemFilter === 'all' ? 'var(--primary)' : 'transparent',
+                  color: selectedItemFilter === 'all' ? '#fff' : 'var(--text-muted)',
+                  borderRight: '1px solid var(--border)',
+                }}>All Items</button>
+              {groupedParties.map((g, idx) => (
+                <button key={g.itemName} onClick={() => { setSelectedItemFilter(g.itemName); setExpandedItems(prev => ({ ...prev, [g.itemName]: true })); }}
+                  style={{
+                    padding: '10px 18px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, flex: 1, minWidth: 'fit-content',
+                    background: selectedItemFilter === g.itemName ? 'var(--primary)' : 'transparent',
+                    color: selectedItemFilter === g.itemName ? '#fff' : 'var(--text-muted)',
+                    borderRight: idx < groupedParties.length - 1 ? '1px solid var(--border)' : 'none',
+                  }}>{g.itemName} ({g.parties.length})</button>
+              ))}
+            </div>
+            <button type="button" onClick={() => {
+              const allNames = ['all', ...groupedParties.map(g => g.itemName)];
+              const idx = allNames.indexOf(selectedItemFilter);
+              const next = idx < allNames.length - 1 ? allNames[idx + 1] : allNames[0];
+              setSelectedItemFilter(next);
+              if (next !== 'all') setExpandedItems(p => ({ ...p, [next]: true }));
+            }}
+              style={{ background: 'rgba(99,102,241,0.1)', border: 'none', borderLeft: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>▶</button>
+          </div>
+
           {cityParties.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
               <Users size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
               <p>No parties found.</p>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {groupedParties.map(group => (
-                <div key={group.itemName}>
-                  {/* Item Group Header */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
-                    <span style={{
-                      padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700,
-                      background: group.isGeneral ? 'rgba(156,163,175,0.12)' : 'rgba(99,102,241,0.12)',
-                      color: group.isGeneral ? '#9ca3af' : '#6366f1',
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Two groups: Items without sub-items → Items with sub-items */}
+              {(() => {
+                const filtered = groupedParties.filter(g => selectedItemFilter === 'all' || g.itemName === selectedItemFilter);
+                const noSub = filtered.filter(g => !g.parties.some(p => p.subItemId));
+                const withSub = filtered.filter(g => g.parties.some(p => p.subItemId));
+                return (<>
+                  {noSub.length > 0 && selectedItemFilter === 'all' && (
+                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: '#6366f1' }}>Items ({noSub.length})</div>
+                  )}
+                  {withSub.length > 0 && noSub.length > 0 && selectedItemFilter === 'all' && (
+                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(168,85,247,0.06)', fontSize: 12, fontWeight: 700, color: '#a855f7', marginTop: noSub.length > 0 ? 8 : 0 }}>Items with Sub-Items ({withSub.length})</div>
+                  )}
+                </>);
+              })()}
+              {groupedParties.filter(g => selectedItemFilter === 'all' || g.itemName === selectedItemFilter)
+                .sort((a, b) => (a.parties.some(p => p.subItemId) ? 1 : 0) - (b.parties.some(p => p.subItemId) ? 1 : 0))
+                .map(group => {
+                const isExpanded = !!expandedItems[group.itemName];
+                const currentTab = itemTab[group.itemName] || 'specific';
+                const currentTypeTab = itemTypeTab[group.itemName] || 'RECEIVER';
+
+                const itemSortKey = perItemSort[group.itemName] || 'name-asc';
+                const sortFn = (a, b) => {
+                  switch (itemSortKey) {
+                    case 'name-desc': return b.name.localeCompare(a.name);
+                    case 'rent-high': return (b.rent || 0) - (a.rent || 0);
+                    case 'rent-low': return (a.rent || 0) - (b.rent || 0);
+                    case 'labor-high': return (b.labor || 0) - (a.labor || 0);
+                    case 'tt-high': return (b.tt || 0) - (a.tt || 0);
+                    default: return a.name.localeCompare(b.name);
+                  }
+                };
+                const specificParties = group.parties.filter(p => p.rent > 0 || p.labor > 0).sort(sortFn);
+                const generalParties = group.parties.filter(p => !p.rent && !p.labor).sort(sortFn);
+
+                // Group specific parties by name, then split by type
+                const groupSpecificByName = (parties) => {
+                  const groups = {};
+                  parties.forEach(p => {
+                    const key = p.name.toLowerCase();
+                    if (!groups[key]) groups[key] = { main: p, siblings: [] };
+                    if (p.subItemId) groups[key].siblings.push(p);
+                    else groups[key].main = p;
+                  });
+                  return Object.values(groups);
+                };
+
+                const specificReceivers = specificParties.filter(p => p.partyType === 'RECEIVER');
+                const specificSenders = specificParties.filter(p => p.partyType === 'SENDER');
+                const generalReceivers = generalParties.filter(p => p.partyType === 'RECEIVER');
+                const generalSenders = generalParties.filter(p => p.partyType === 'SENDER');
+
+                const groupedSpecificReceivers = groupSpecificByName(specificReceivers);
+                const groupedSpecificSenders = groupSpecificByName(specificSenders);
+
+                const renderPartyCard = (p, isGeneral, siblings) => {
+                  const generalRate = isGeneral ? generalRates.find(gr => String(gr.itemId) === String(p.itemId) && !gr.subItemId) : null;
+                  const allSubParties = siblings || [];
+                  return (
+                    <div key={p.id} style={{
+                      padding: '16px 20px', borderRadius: 12,
+                      border: p.partyType === 'SENDER' ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(245,158,11,0.25)',
+                      background: p.partyType === 'SENDER'
+                        ? 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))'
+                        : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
+                      transition: 'all 0.2s',
                     }}>
-                      {group.itemName}
-                    </span>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{group.parties.length} parties</span>
-                  </div>
-
-                  {/* Party Cards — split into Specific and General */}
-                  {(() => {
-                    const specificParties = group.parties.filter(p => p.rent > 0 || p.labor > 0);
-                    const generalParties = group.parties.filter(p => !p.rent && !p.labor);
-
-                    const renderPartyCard = (p, isGeneral, siblings) => {
-                      const generalRate = isGeneral ? generalRates.find(gr => String(gr.itemId) === String(p.itemId)) : null;
-                      const allSubParties = siblings || [];
-                      return (
-                        <div key={p.id} style={{
-                          padding: '16px 20px', borderRadius: 12,
-                          border: p.partyType === 'SENDER' ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(245,158,11,0.25)',
-                          background: p.partyType === 'SENDER'
-                            ? 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.04))'
-                            : 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(239,68,68,0.03))',
-                          transition: 'all 0.2s',
-                        }}>
-                          {/* Top row */}
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                              <div style={{
-                                width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.15)' : 'rgba(245,158,11,0.15)',
-                                color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
-                                fontWeight: 800, fontSize: 16,
-                              }}>
-                                {p.name.charAt(0).toUpperCase()}
-                              </div>
-                              <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
-                              <span style={{
-                                padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700,
-                                background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.2)' : 'rgba(245,158,11,0.2)',
-                                color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
-                              }}>
-                                {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
-                              </span>
-                              {p.item && <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: 'rgba(14,165,233,0.15)', color: '#38bdf8' }}>{p.item.name}</span>}
-                              {p.ttEnabled && <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}><Zap size={11} /> TT</span>}
-                              <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: isGeneral ? 'rgba(99,102,241,0.12)' : 'rgba(245,158,11,0.12)', color: isGeneral ? '#6366f1' : '#f59e0b' }}>
-                                {isGeneral ? 'General' : 'Specific'}
-                              </span>
-                              {/* Sub-item name chips — clickable to switch */}
-                              {allSubParties.length > 0 && allSubParties.map(sp => {
-                                const isActive = selectedSubParty[p.name]?.id === sp.id;
-                                return (
-                                  <span key={sp.id} onClick={() => setSelectedSubParty(prev => ({ ...prev, [p.name]: isActive ? null : sp }))}
-                                    style={{
-                                      padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
-                                      background: isActive ? 'rgba(168,85,247,0.3)' : 'rgba(168,85,247,0.1)',
-                                      color: isActive ? '#e9d5ff' : '#c084fc',
-                                      border: isActive ? '2px solid #a855f7' : '1px solid rgba(168,85,247,0.2)',
-                                    }}>
-                                    {sp.subItem?.name || `Sub #${sp.subItemId}`}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
-                              <button className="btn-secondary btn-sm" onClick={() => handleEditClick(p)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                                <Edit size={12} /> Edit
-                              </button>
-                            </div>
+                      {/* Top row */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <div style={{
+                            width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.15)' : 'rgba(245,158,11,0.15)',
+                            color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24',
+                            fontWeight: 800, fontSize: 16,
+                          }}>
+                            {p.name.charAt(0).toUpperCase()}
                           </div>
+                          <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
+                          <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: p.partyType === 'SENDER' ? 'rgba(99,102,241,0.2)' : 'rgba(245,158,11,0.2)', color: p.partyType === 'SENDER' ? '#818cf8' : '#fbbf24' }}>
+                            {p.partyType === 'SENDER' ? 'Sender' : 'Receiver'}
+                          </span>
+                          {p.ttEnabled && <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}><Zap size={11} /> TT</span>}
+                          {/* Sub-item name chips — clickable to switch (only in specific tab) */}
+                          {!isGeneral && allSubParties.length > 0 && allSubParties.map(sp => {
+                            const isActive = selectedSubParty[p.name]?.id === sp.id;
+                            return (
+                              <span key={sp.id} onClick={() => setSelectedSubParty(prev => ({ ...prev, [p.name]: isActive ? null : sp }))}
+                                style={{
+                                  padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
+                                  background: isActive ? 'rgba(168,85,247,0.3)' : 'rgba(168,85,247,0.1)',
+                                  color: isActive ? '#e9d5ff' : '#c084fc',
+                                  border: isActive ? '2px solid #a855f7' : '1px solid rgba(168,85,247,0.2)',
+                                }}>
+                                {sp.subItem?.name || `Sub #${sp.subItemId}`}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{timeAgo(p.createdAt)}</span>
+                          <button className="btn-secondary btn-sm" onClick={() => handleEditClick(p)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                            <Edit size={12} /> Edit
+                          </button>
+                        </div>
+                      </div>
 
-                          {/* Rate details bar — for specific parties */}
-                          {!isGeneral && (() => {
-                            const sel = selectedSubParty[p.name];
-                            const show = sel || p;
-                            const showLabel = sel ? sel.subItem?.name : null;
-                            return (show.rent > 0 || show.labor > 0 || p.biltyCharges > 0 || p.tt > 0) ? (
-                              <div style={{ marginTop: 12 }}>
-                                {showLabel && <div style={{ fontSize: 11, color: '#c084fc', fontWeight: 700, marginBottom: 4 }}>Showing: {showLabel}</div>}
-                                <div style={{ display: 'flex', gap: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
-                                  {show.rent > 0 && (
-                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
-                                      <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
-                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {show.rent}</div>
-                                    </div>
-                                  )}
-                                  {show.labor > 0 && (
-                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
-                                      <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
-                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {show.labor}</div>
-                                    </div>
-                                  )}
-                                  {p.biltyCharges > 0 && (
-                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
-                                      <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
-                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
-                                    </div>
-                                  )}
-                                  {p.tt > 0 && (
-                                    <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
-                                      <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
-                                      <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            ) : null;
-                          })()}
-
-                          {/* General rate display — for general parties */}
-                          {isGeneral && generalRate && (
-                            <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.04), rgba(156,163,175,0.06))', border: '1px dashed rgba(99,102,241,0.18)' }}>
-                              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', fontWeight: 600, display: 'flex', alignItems: 'center', marginRight: 8 }}>General Rate</div>
-                              {generalRate.rent > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)' }}>
-                                  <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600, fontStyle: 'italic' }}>Rent</div>
-                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#a5b4fc', fontStyle: 'italic' }}>Rs {generalRate.rent}</div>
+                      {/* Rate details bar — for specific parties */}
+                      {!isGeneral && (() => {
+                        const sel = selectedSubParty[p.name];
+                        const show = sel || p;
+                        const showLabel = sel ? sel.subItem?.name : null;
+                        return (show.rent > 0 || show.labor > 0 || p.biltyCharges > 0 || p.tt > 0) ? (
+                          <div style={{ marginTop: 12 }}>
+                            {showLabel && <div style={{ fontSize: 11, color: '#c084fc', fontWeight: 700, marginBottom: 4 }}>Showing: {showLabel}</div>}
+                            <div style={{ display: 'flex', gap: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid rgba(99,102,241,0.12)' }}>
+                              {show.rent > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600 }}>Rent</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#a5b4fc' }}>Rs {show.rent}</div>
                                 </div>
                               )}
-                              {generalRate.labor > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.06)' }}>
-                                  <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600, fontStyle: 'italic' }}>Labor</div>
-                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#7dd3fc', fontStyle: 'italic' }}>Rs {generalRate.labor}</div>
+                              {show.labor > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600 }}>Labor</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#7dd3fc' }}>Rs {show.labor}</div>
                                 </div>
                               )}
-                              {(p.biltyCharges > 0) && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.06)' }}>
-                                  <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600, fontStyle: 'italic' }}>Bilty Chg</div>
-                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#fcd34d', fontStyle: 'italic' }}>Rs {p.biltyCharges}</div>
+                              {p.biltyCharges > 0 && (
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600 }}>Bilty Chg</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#fcd34d' }}>Rs {p.biltyCharges}</div>
                                 </div>
                               )}
                               {p.tt > 0 && (
-                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.06)' }}>
-                                  <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600, fontStyle: 'italic' }}>TT</div>
-                                  <div style={{ fontSize: 14, fontWeight: 700, color: '#86efac', fontStyle: 'italic' }}>Rs {p.tt}</div>
+                                <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.1)' }}>
+                                  <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600 }}>TT</div>
+                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#86efac' }}>Rs {p.tt}</div>
                                 </div>
                               )}
-                              {!generalRate.rent && !generalRate.labor && (
-                                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', alignSelf: 'center' }}>No general rate set</div>
-                              )}
+                            </div>
+                          </div>
+                        ) : null;
+                      })()}
+
+                      {/* General rate display — for general parties */}
+                      {isGeneral && generalRate && (
+                        <div style={{ display: 'flex', gap: 12, marginTop: 12, padding: '10px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(99,102,241,0.04), rgba(156,163,175,0.06))', border: '1px dashed rgba(99,102,241,0.18)' }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', fontWeight: 600, display: 'flex', alignItems: 'center', marginRight: 8 }}>General Rate</div>
+                          {(generalRate.rentRate || 0) > 0 && (
+                            <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)' }}>
+                              <div style={{ fontSize: 10, color: '#818cf8', fontWeight: 600, fontStyle: 'italic' }}>Rent</div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: '#a5b4fc', fontStyle: 'italic' }}>Rs {generalRate.rentRate}</div>
                             </div>
                           )}
-                          {isGeneral && !generalRate && (
-                            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', padding: '6px 12px' }}>
-                              Uses general rate (not configured yet)
+                          {(generalRate.laborRate || 0) > 0 && (
+                            <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(14,165,233,0.06)' }}>
+                              <div style={{ fontSize: 10, color: '#38bdf8', fontWeight: 600, fontStyle: 'italic' }}>Labor</div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: '#7dd3fc', fontStyle: 'italic' }}>Rs {generalRate.laborRate}</div>
                             </div>
+                          )}
+                          {(generalRate.biltyCharges || 0) > 0 && (
+                            <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.06)' }}>
+                              <div style={{ fontSize: 10, color: '#fbbf24', fontWeight: 600, fontStyle: 'italic' }}>BB</div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: '#fcd34d', fontStyle: 'italic' }}>Rs {generalRate.biltyCharges}</div>
+                            </div>
+                          )}
+                          {(generalRate.tt || 0) > 0 && (
+                            <div style={{ textAlign: 'center', padding: '4px 12px', borderRadius: 8, background: 'rgba(34,197,94,0.06)' }}>
+                              <div style={{ fontSize: 10, color: '#4ade80', fontWeight: 600, fontStyle: 'italic' }}>TT</div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: '#86efac', fontStyle: 'italic' }}>Rs {generalRate.tt}</div>
+                            </div>
+                          )}
+                          {!(generalRate.rentRate || 0) && !(generalRate.laborRate || 0) && (
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', alignSelf: 'center' }}>No general rate set</div>
                           )}
                         </div>
-                      );
-                    };
+                      )}
+                      {isGeneral && !generalRate && (
+                        <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', padding: '6px 12px' }}>
+                          General rate not configured yet
+                        </div>
+                      )}
+                    </div>
+                  );
+                };
 
-                    // Group specific parties by name (merge sub-item siblings into one card)
-                    const groupedSpecific = (() => {
-                      const groups = {};
-                      specificParties.forEach(p => {
-                        const key = p.name.toLowerCase();
-                        if (!groups[key]) groups[key] = { main: p, siblings: [] };
-                        if (p.subItemId) groups[key].siblings.push(p);
-                        else groups[key].main = p;
-                      });
-                      return Object.values(groups);
-                    })();
+                const tabButtonStyle = (active) => ({
+                  flex: 1, padding: '8px 16px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 12,
+                  background: active ? 'var(--primary)' : 'transparent',
+                  color: active ? '#fff' : 'var(--text-muted)',
+                  transition: 'all 0.2s',
+                });
 
-                    return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {groupedSpecific.length > 0 && (
-                          <>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: '#f59e0b', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', fontSize: 11 }}>Specific Rates ({specificParties.length})</span>
-                            </div>
-                            {groupedSpecific.map(({ main: p, siblings }) => {
-                              const hasSubItems = siblings.length > 0;
-                              return renderPartyCard(p, false, hasSubItems ? siblings : null);
-                            })}
-                          </>
-                        )}
-                        {generalParties.length > 0 && (
-                          <>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: '#6366f1', padding: '4px 0', marginTop: groupedSpecific.length > 0 ? 8 : 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ padding: '2px 8px', borderRadius: 4, background: 'rgba(99,102,241,0.12)', fontSize: 11 }}>General Rates ({generalParties.length})</span>
-                            </div>
-                            {generalParties.map(p => renderPartyCard(p, true))}
-                          </>
-                        )}
+                return (
+                <div key={group.itemName}>
+                  {/* Item Group Header — fold icon on RIGHT */}
+                  <div onClick={() => setExpandedItems(prev => ({ ...prev, [group.itemName]: !prev[group.itemName] }))}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isExpanded ? 10 : 0, paddingBottom: 6, borderBottom: '1px solid var(--border)', cursor: 'pointer', userSelect: 'none' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{
+                        padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700,
+                        background: group.isGeneral ? 'rgba(156,163,175,0.12)' : 'rgba(99,102,241,0.12)',
+                        color: group.isGeneral ? '#9ca3af' : '#6366f1',
+                      }}>
+                        {group.itemName}
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{group.parties.length} parties</span>
+                    </div>
+                    <span style={{ fontSize: 18, color: 'var(--text-muted)', transition: 'transform 0.2s', transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)', display: 'inline-block' }}>&#9660;</span>
+                  </div>
+
+                  {/* Expanded content */}
+                  {isExpanded && (
+                    <div style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {/* Top bar: tabs + per-item sort */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      {/* Specific / General tab toggle */}
+                      <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 320 }}>
+                        <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'specific' }))}
+                          style={tabButtonStyle(currentTab === 'specific')}>
+                          Specific Rates ({specificParties.length})
+                        </button>
+                        <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'general' }))}
+                          style={tabButtonStyle(currentTab === 'general')}>
+                          General Rates ({generalParties.length})
+                        </button>
                       </div>
-                    );
-                  })()}
+                      {/* Per-item sort */}
+                      <select className="form-select" value={perItemSort[group.itemName] || 'name-asc'}
+                        onChange={e => setPerItemSort(prev => ({ ...prev, [group.itemName]: e.target.value }))}
+                        style={{ fontSize: 11, height: 32, width: 140, appearance: 'auto' }}>
+                        <option value="name-asc">A → Z</option>
+                        <option value="name-desc">Z → A</option>
+                        <option value="rent-high">Rent High</option>
+                        <option value="rent-low">Rent Low</option>
+                        <option value="labor-high">Labor High</option>
+                        <option value="tt-high">TT High</option>
+                      </select>
+                      </div>
+
+                      {/* Specific tab — with Receiver/Sender tabs */}
+                      {currentTab === 'specific' && (
+                        <>
+                          <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 240 }}>
+                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'RECEIVER' }))}
+                              style={tabButtonStyle(currentTypeTab === 'RECEIVER')}>
+                              Receiver
+                            </button>
+                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'SENDER' }))}
+                              style={tabButtonStyle(currentTypeTab === 'SENDER')}>
+                              Sender
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {(() => {
+                              const grouped = currentTypeTab === 'RECEIVER' ? groupedSpecificReceivers : groupedSpecificSenders;
+                              if (grouped.length === 0) {
+                                return (
+                                  <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                                    No {currentTypeTab.toLowerCase()} parties with specific rates
+                                  </div>
+                                );
+                              }
+                              return grouped.map(({ main: p, siblings }) => {
+                                const hasSubItems = siblings.length > 0;
+                                return renderPartyCard(p, false, hasSubItems ? siblings : null);
+                              });
+                            })()}
+                          </div>
+                        </>
+                      )}
+
+                      {/* General tab — with Receiver/Sender tabs */}
+                      {currentTab === 'general' && (
+                        <>
+                          <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 240 }}>
+                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'RECEIVER' }))}
+                              style={tabButtonStyle(currentTypeTab === 'RECEIVER')}>
+                              Receiver
+                            </button>
+                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'SENDER' }))}
+                              style={tabButtonStyle(currentTypeTab === 'SENDER')}>
+                              Sender
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {(() => {
+                              const parties = currentTypeTab === 'RECEIVER' ? generalReceivers : generalSenders;
+                              if (parties.length === 0) {
+                                return (
+                                  <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                                    No {currentTypeTab.toLowerCase()} parties with general rates
+                                  </div>
+                                );
+                              }
+                              return parties.map(p => renderPartyCard(p, true));
+                            })()}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

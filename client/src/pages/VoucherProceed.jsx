@@ -27,13 +27,14 @@ export default function VoucherProceed() {
       if (!g[v.vehicleNumber]) {
         g[v.vehicleNumber] = {
           vehicleNumber: v.vehicleNumber, driverName: v.driverName, vouchers: [],
-          totalLabor: 0, totalCommission: 0, totalTt: 0, totalBiltyCharges: 0,
+          totalRent: 0, totalLabor: 0, totalCommission: 0, totalTt: 0, totalBiltyCharges: 0,
           totalAdvance: 0, grandTotal: 0, biltyCount: 0,
-          totalDeliveryCharges: 0,
+          totalDeliveryCharges: 0, totalVehicleRent: 0,
         };
       }
       const grp = g[v.vehicleNumber];
       grp.vouchers.push(v);
+      grp.totalRent += v.totalRent || 0;
       grp.totalLabor += v.totalLabor || 0;
       grp.totalCommission += v.totalCommission || 0;
       grp.totalTt += v.totalTt || 0;
@@ -42,6 +43,7 @@ export default function VoucherProceed() {
       grp.grandTotal += v.grandTotal || 0;
       grp.biltyCount += (v.bilties || []).length;
       grp.totalDeliveryCharges += v.deliveryCharges || 0;
+      grp.totalVehicleRent += v.vehicleRent || 0;
     });
     return Object.values(g);
   }, [vouchers]);
@@ -84,12 +86,10 @@ export default function VoucherProceed() {
               {/* Summary — removed total rent & total vehicle rent, added delivery */}
               <div style={{ padding: '10px 18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8 }}>
                 {[
+                  { label: 'Total Rent', value: g.totalRent, color: '#a5b4fc' },
+                  { label: 'Rent Given', value: g.totalVehicleRent, color: '#f87171' },
                   { label: 'Labor', value: g.totalLabor },
-                  { label: 'Comm.', value: g.totalCommission, color: '#f87171' },
-                  { label: 'TT', value: g.totalTt },
-                  { label: 'B.Chg', value: g.totalBiltyCharges },
                   { label: 'Advance', value: g.totalAdvance, color: '#22c55e' },
-                  { label: 'Delivery', value: g.totalDeliveryCharges, color: '#f59e0b' },
                 ].map((s, i) => (
                   <div key={i} style={{ padding: '6px', background: 'rgba(0,0,0,0.06)', borderRadius: 6, textAlign: 'center' }}>
                     <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{s.label}</div>

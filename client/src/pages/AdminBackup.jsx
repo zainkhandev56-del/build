@@ -64,19 +64,20 @@ export default function AdminBackup() {
             <label className="form-label">Save to path</label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input className="form-input" style={{ flex: 1 }} value={backupPath} onChange={e => setBackupPath(e.target.value)} placeholder="e.g. /Users/backup or D:\backups" />
-              <button 
-                className="btn-secondary" 
+              <button
+                className="btn-secondary"
                 onClick={async () => {
                   try {
-                    if (window.electronAPI && window.electronAPI.selectDirectory) {
-                      const path = await window.electronAPI.selectDirectory();
-                      if (path) setBackupPath(path);
-                    } else {
-                      alert('Please run inside the Electron app to use the native folder picker.');
+                    if (window.electronAPI?.selectDirectory) {
+                      const p = await Promise.race([
+                        window.electronAPI.selectDirectory(),
+                        new Promise((_, reject) => setTimeout(() => reject('timeout'), 2000))
+                      ]);
+                      if (p) { setBackupPath(p); return; }
                     }
-                  } catch (e) {
-                    console.error(e);
-                  }
+                  } catch {}
+                  const p = prompt('Enter backup folder path:', backupPath || './backups');
+                  if (p) setBackupPath(p);
                 }}
               >
                 Browse...
@@ -94,19 +95,20 @@ export default function AdminBackup() {
             <label className="form-label">File path (.db)</label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input className="form-input" style={{ flex: 1 }} value={restorePath} onChange={e => setRestorePath(e.target.value)} placeholder="e.g. /path/to/tms_backup.db" />
-              <button 
-                className="btn-secondary" 
+              <button
+                className="btn-secondary"
                 onClick={async () => {
                   try {
-                    if (window.electronAPI && window.electronAPI.selectFile) {
-                      const path = await window.electronAPI.selectFile();
-                      if (path) setRestorePath(path);
-                    } else {
-                      alert('Please run inside the Electron app to use the native file picker.');
+                    if (window.electronAPI?.selectFile) {
+                      const p = await Promise.race([
+                        window.electronAPI.selectFile(),
+                        new Promise((_, reject) => setTimeout(() => reject('timeout'), 2000))
+                      ]);
+                      if (p) { setRestorePath(p); return; }
                     }
-                  } catch (e) {
-                    console.error(e);
-                  }
+                  } catch {}
+                  const p = prompt('Enter backup file path (.db):', restorePath || '');
+                  if (p) setRestorePath(p);
                 }}
               >
                 Browse...
