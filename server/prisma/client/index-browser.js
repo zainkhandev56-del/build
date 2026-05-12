@@ -209,6 +209,7 @@ exports.Prisma.VoucherScalarFieldEnum = {
   totalAdvance: 'totalAdvance',
   totalCommission: 'totalCommission',
   deliveryCharges: 'deliveryCharges',
+  laborTip: 'laborTip',
   vehicleRent: 'vehicleRent',
   grandTotal: 'grandTotal',
   cancelReason: 'cancelReason',

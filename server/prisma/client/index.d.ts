@@ -9569,6 +9569,7 @@ export namespace Prisma {
     totalAdvance: number | null
     totalCommission: number | null
     deliveryCharges: number | null
+    laborTip: number | null
     vehicleRent: number | null
     grandTotal: number | null
   }
@@ -9583,6 +9584,7 @@ export namespace Prisma {
     totalAdvance: number | null
     totalCommission: number | null
     deliveryCharges: number | null
+    laborTip: number | null
     vehicleRent: number | null
     grandTotal: number | null
   }
@@ -9602,6 +9604,7 @@ export namespace Prisma {
     totalAdvance: number | null
     totalCommission: number | null
     deliveryCharges: number | null
+    laborTip: number | null
     vehicleRent: number | null
     grandTotal: number | null
     cancelReason: string | null
@@ -9624,6 +9627,7 @@ export namespace Prisma {
     totalAdvance: number | null
     totalCommission: number | null
     deliveryCharges: number | null
+    laborTip: number | null
     vehicleRent: number | null
     grandTotal: number | null
     cancelReason: string | null
@@ -9646,6 +9650,7 @@ export namespace Prisma {
     totalAdvance: number
     totalCommission: number
     deliveryCharges: number
+    laborTip: number
     vehicleRent: number
     grandTotal: number
     cancelReason: number
@@ -9665,6 +9670,7 @@ export namespace Prisma {
     totalAdvance?: true
     totalCommission?: true
     deliveryCharges?: true
+    laborTip?: true
     vehicleRent?: true
     grandTotal?: true
   }
@@ -9679,6 +9685,7 @@ export namespace Prisma {
     totalAdvance?: true
     totalCommission?: true
     deliveryCharges?: true
+    laborTip?: true
     vehicleRent?: true
     grandTotal?: true
   }
@@ -9698,6 +9705,7 @@ export namespace Prisma {
     totalAdvance?: true
     totalCommission?: true
     deliveryCharges?: true
+    laborTip?: true
     vehicleRent?: true
     grandTotal?: true
     cancelReason?: true
@@ -9720,6 +9728,7 @@ export namespace Prisma {
     totalAdvance?: true
     totalCommission?: true
     deliveryCharges?: true
+    laborTip?: true
     vehicleRent?: true
     grandTotal?: true
     cancelReason?: true
@@ -9742,6 +9751,7 @@ export namespace Prisma {
     totalAdvance?: true
     totalCommission?: true
     deliveryCharges?: true
+    laborTip?: true
     vehicleRent?: true
     grandTotal?: true
     cancelReason?: true
@@ -9851,6 +9861,7 @@ export namespace Prisma {
     totalAdvance: number
     totalCommission: number
     deliveryCharges: number
+    laborTip: number
     vehicleRent: number
     grandTotal: number
     cancelReason: string | null
@@ -9892,6 +9903,7 @@ export namespace Prisma {
     totalAdvance?: boolean
     totalCommission?: boolean
     deliveryCharges?: boolean
+    laborTip?: boolean
     vehicleRent?: boolean
     grandTotal?: boolean
     cancelReason?: boolean
@@ -9918,6 +9930,7 @@ export namespace Prisma {
     totalAdvance?: boolean
     totalCommission?: boolean
     deliveryCharges?: boolean
+    laborTip?: boolean
     vehicleRent?: boolean
     grandTotal?: boolean
     cancelReason?: boolean
@@ -9941,6 +9954,7 @@ export namespace Prisma {
     totalAdvance?: boolean
     totalCommission?: boolean
     deliveryCharges?: boolean
+    laborTip?: boolean
     vehicleRent?: boolean
     grandTotal?: boolean
     cancelReason?: boolean
@@ -9980,6 +9994,7 @@ export namespace Prisma {
       totalAdvance: number
       totalCommission: number
       deliveryCharges: number
+      laborTip: number
       vehicleRent: number
       grandTotal: number
       cancelReason: string | null
@@ -10395,6 +10410,7 @@ export namespace Prisma {
     readonly totalAdvance: FieldRef<"Voucher", 'Int'>
     readonly totalCommission: FieldRef<"Voucher", 'Int'>
     readonly deliveryCharges: FieldRef<"Voucher", 'Int'>
+    readonly laborTip: FieldRef<"Voucher", 'Int'>
     readonly vehicleRent: FieldRef<"Voucher", 'Int'>
     readonly grandTotal: FieldRef<"Voucher", 'Int'>
     readonly cancelReason: FieldRef<"Voucher", 'String'>
@@ -16931,6 +16947,7 @@ export namespace Prisma {
     totalAdvance: 'totalAdvance',
     totalCommission: 'totalCommission',
     deliveryCharges: 'deliveryCharges',
+    laborTip: 'laborTip',
     vehicleRent: 'vehicleRent',
     grandTotal: 'grandTotal',
     cancelReason: 'cancelReason',
@@ -17645,6 +17662,7 @@ export namespace Prisma {
     totalAdvance?: IntFilter<"Voucher"> | number
     totalCommission?: IntFilter<"Voucher"> | number
     deliveryCharges?: IntFilter<"Voucher"> | number
+    laborTip?: IntFilter<"Voucher"> | number
     vehicleRent?: IntFilter<"Voucher"> | number
     grandTotal?: IntFilter<"Voucher"> | number
     cancelReason?: StringNullableFilter<"Voucher"> | string | null
@@ -17670,6 +17688,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
     cancelReason?: SortOrderInput | SortOrder
@@ -17698,6 +17717,7 @@ export namespace Prisma {
     totalAdvance?: IntFilter<"Voucher"> | number
     totalCommission?: IntFilter<"Voucher"> | number
     deliveryCharges?: IntFilter<"Voucher"> | number
+    laborTip?: IntFilter<"Voucher"> | number
     vehicleRent?: IntFilter<"Voucher"> | number
     grandTotal?: IntFilter<"Voucher"> | number
     cancelReason?: StringNullableFilter<"Voucher"> | string | null
@@ -17723,6 +17743,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
     cancelReason?: SortOrderInput | SortOrder
@@ -17753,6 +17774,7 @@ export namespace Prisma {
     totalAdvance?: IntWithAggregatesFilter<"Voucher"> | number
     totalCommission?: IntWithAggregatesFilter<"Voucher"> | number
     deliveryCharges?: IntWithAggregatesFilter<"Voucher"> | number
+    laborTip?: IntWithAggregatesFilter<"Voucher"> | number
     vehicleRent?: IntWithAggregatesFilter<"Voucher"> | number
     grandTotal?: IntWithAggregatesFilter<"Voucher"> | number
     cancelReason?: StringNullableWithAggregatesFilter<"Voucher"> | string | null
@@ -18780,6 +18802,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -18805,6 +18828,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -18827,6 +18851,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -18852,6 +18877,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -18876,6 +18902,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -18896,6 +18923,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -18918,6 +18946,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -19974,6 +20003,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
     cancelReason?: SortOrder
@@ -19991,6 +20021,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
   }
@@ -20010,6 +20041,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
     cancelReason?: SortOrder
@@ -20032,6 +20064,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
     cancelReason?: SortOrder
@@ -20049,6 +20082,7 @@ export namespace Prisma {
     totalAdvance?: SortOrder
     totalCommission?: SortOrder
     deliveryCharges?: SortOrder
+    laborTip?: SortOrder
     vehicleRent?: SortOrder
     grandTotal?: SortOrder
   }
@@ -21595,6 +21629,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -21618,6 +21653,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -21796,6 +21832,7 @@ export namespace Prisma {
     totalAdvance?: IntFilter<"Voucher"> | number
     totalCommission?: IntFilter<"Voucher"> | number
     deliveryCharges?: IntFilter<"Voucher"> | number
+    laborTip?: IntFilter<"Voucher"> | number
     vehicleRent?: IntFilter<"Voucher"> | number
     grandTotal?: IntFilter<"Voucher"> | number
     cancelReason?: StringNullableFilter<"Voucher"> | string | null
@@ -23044,6 +23081,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -23068,6 +23106,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -23201,6 +23240,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23225,6 +23265,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23360,6 +23401,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -23384,6 +23426,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -23445,6 +23488,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23469,6 +23513,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23583,6 +23628,7 @@ export namespace Prisma {
     totalAdvance?: number
     totalCommission?: number
     deliveryCharges?: number
+    laborTip?: number
     vehicleRent?: number
     grandTotal?: number
     cancelReason?: string | null
@@ -23671,6 +23717,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23694,6 +23741,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23717,6 +23765,7 @@ export namespace Prisma {
     totalAdvance?: IntFieldUpdateOperationsInput | number
     totalCommission?: IntFieldUpdateOperationsInput | number
     deliveryCharges?: IntFieldUpdateOperationsInput | number
+    laborTip?: IntFieldUpdateOperationsInput | number
     vehicleRent?: IntFieldUpdateOperationsInput | number
     grandTotal?: IntFieldUpdateOperationsInput | number
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null

@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { vouchersAPI } from '../services/api';
-import { Truck, ArrowLeft, Eye } from 'lucide-react';
+import { Truck, ArrowLeft, Eye, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function VoucherProceed() {
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [closingDay, setClosingDay] = useState(false);
 
   useEffect(() => { loadData(); }, []);
 
@@ -48,6 +49,22 @@ export default function VoucherProceed() {
     return Object.values(g);
   }, [vouchers]);
 
+  async function handleCloseDay() {
+    if (!window.confirm('Close day? All closed vouchers will move to admin view.')) return;
+    setClosingDay(true);
+    try {
+      const res = await vouchersAPI.closeDay();
+      const count = res.data.count || 0;
+      if (count > 0) {
+        toast.success(`Day closed! ${count} voucher(s) moved to admin.`);
+        loadData(); // refresh — closed vouchers will disappear
+      } else {
+        toast.error('No closed vouchers to move.');
+      }
+    } catch (err) { toast.error(err.response?.data?.error || 'Failed to close day'); }
+    finally { setClosingDay(false); }
+  }
+
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading...</div>;
 
   return (
@@ -57,9 +74,16 @@ export default function VoucherProceed() {
           <h1 className="page-title">Proceed Vouchers</h1>
           <p className="page-subtitle">Today's closed vouchers grouped by vehicle — {vouchers.length} voucher(s)</p>
         </div>
-        <Link to="/vouchers" className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <ArrowLeft size={16} /> Back
-        </Link>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {groups.length > 0 && (
+            <button className="btn-primary" onClick={handleCloseDay} disabled={closingDay} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Clock size={16} /> {closingDay ? 'Closing...' : 'Close Day'}
+            </button>
+          )}
+          <Link to="/vouchers" className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <ArrowLeft size={16} /> Back
+          </Link>
+        </div>
       </div>
 
       {groups.length === 0 ? (

@@ -96,7 +96,12 @@ export default function VoucherList({ isAdmin }) {
     setClosingDay(true);
     try {
       const res = await vouchersAPI.closeDay();
-      toast.success(`Day closed! ${res.data.count} voucher(s) moved.`);
+      const count = res.data.count || 0;
+      if (count > 0) {
+        toast.success(`Day closed! ${count} voucher(s) moved to admin.`);
+      } else {
+        toast.error('No closed vouchers to move. Close vouchers first from voucher detail.');
+      }
       loadVouchers();
     } catch (err) { toast.error(err.response?.data?.error || 'Failed to close day'); }
     finally { setClosingDay(false); }
@@ -275,59 +280,66 @@ export default function VoucherList({ isAdmin }) {
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{g.driverName || 'No driver'} — {g.vouchers.length} voucher(s) — {g.biltyCount} bilties</div>
                   </div>
                 </div>
+                <div style={{ display: 'flex', gap: 12, fontSize: 12, alignItems: 'center' }}>
+                  <span style={{ color: '#7dd3fc' }}>Labor: <b>₨{(g.totalLabor||0).toLocaleString()}</b></span>
+                  <span style={{ color: '#4ade80' }}>Advance: <b>₨{(g.totalAdvance||0).toLocaleString()}</b></span>
+                  <span style={{ fontWeight: 700, color: '#22c55e' }}>Total: <b>₨{((g.totalRent||0)+(g.totalLabor||0)+(g.totalBiltyCharges||0)+(g.totalTt||0)+(g.totalAdvance||0)).toLocaleString()}</b></span>
+                </div>
               </div>
 
-              {/* Vehicle Summary — all calculated values */}
+              {/* Vehicle Summary — structured breakdown */}
               {(() => {
                 const R = g.totalRent||0, D = g.totalDeliveryCharges||0, C = g.totalCommission||0, G = g.totalVehicleRent||0;
                 const L = g.totalLabor||0, TT = g.totalTt||0, BB = g.totalBiltyCharges||0, A = g.totalAdvance||0;
-                const afterDel = R-D, afterComm = afterDel-C;
-                const totalNet = R+L+BB+TT+A, remaining = afterComm-G+BB+TT;
+                const paidTotal = (g.vouchers||[]).reduce((s,v) => s + (v.bilties||[]).filter(b=>b.isPaid).reduce((ss,b) => ss+(b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0), 0), 0);
+                const rentWithPaid = R + paidTotal;
+                const afterDel = rentWithPaid - D, afterComm = afterDel - C;
+                const profitByRent = rentWithPaid - D - C - G;
+                const totalNet = R + L + BB + TT + A;
+                const remainingNet = totalNet - D - C - G;
+                const totalProfit = profitByRent + BB + TT;
                 return (
-                  <div style={{ padding: '10px 16px', display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {[
-                      { l: 'Rent', v: R, c: '#a5b4fc' },
-                      { l: 'Delivery', v: D, c: '#ef4444' },
-                      { l: 'After Del', v: afterDel, c: '#a5b4fc' },
-                      { l: 'Comm', v: C, c: '#f87171' },
-                      { l: 'After Comm', v: afterComm, c: '#a5b4fc' },
-                      { l: 'Given', v: G, c: '#ef4444' },
-                      { l: 'After Adj.', v: afterComm - G, c: '#fbbf24' },
-                      { l: 'Labor', v: L, c: '#7dd3fc' },
-                      { l: 'TT', v: TT, c: '#86efac' },
-                      { l: 'BB', v: BB, c: '#fcd34d' },
-                      { l: 'Adv', v: A, c: '#4ade80' },
-                      { l: 'Net', v: totalNet, c: 'var(--primary)', bold: true },
-                      { l: 'Remaining', v: remaining, c: '#22c55e', bold: true },
-                    ].map((s, i) => (
-                      <div key={i} style={{ padding: '4px 8px', borderRadius: 6, background: s.bold ? 'rgba(34,197,94,0.08)' : 'rgba(0,0,0,0.08)', textAlign: 'center', minWidth: 60 }}>
-                        <div style={{ fontSize: 7, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>{s.l}</div>
-                        <div style={{ fontSize: s.bold ? 13 : 11, fontWeight: 700, color: s.c }}>₨{(s.v||0).toLocaleString()}</div>
-                      </div>
-                    ))}
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, fontSize: 11 }}>
-                      <span style={{ color: '#7dd3fc' }}>Labor: <b>₨{L.toLocaleString()}</b></span>
-                      <span style={{ color: '#4ade80' }}>Adv: <b>₨{A.toLocaleString()}</b></span>
-                      <span style={{ fontWeight: 700 }}>Remaining: <span style={{ color: '#22c55e' }}>₨{remaining.toLocaleString()}</span></span>
+                  <div style={{ padding: '12px 16px' }}>
+                    {/* Summary chips */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(85px, 1fr))', gap: 6, marginBottom: 10 }}>
+                      {[
+                        { l: 'Rent w/ Paid', v: rentWithPaid, c: '#a5b4fc', hi: true },
+                        { l: 'Delivery', v: D, c: '#ef4444' },
+                        { l: 'After Del.', v: afterDel, c: '#a5b4fc' },
+                        { l: 'Commission', v: C, c: '#f87171' },
+                        { l: 'After Comm.', v: afterComm, c: '#a5b4fc' },
+                        { l: 'Given Rent', v: G, c: '#ef4444' },
+                        { l: 'Profit by Rent', v: profitByRent, c: '#fbbf24', hi: true },
+                        { l: 'Labor', v: L, c: '#7dd3fc' },
+                        { l: 'TT', v: TT, c: '#86efac' },
+                        { l: 'BB', v: BB, c: '#fcd34d' },
+                        { l: 'Advance', v: A, c: '#4ade80' },
+                        { l: 'Total Net', v: totalNet, c: 'var(--primary)', hi: true },
+                        { l: 'Remaining Net', v: remainingNet, c: '#22c55e', hi: true },
+                      ].map((s, i) => (
+                        <div key={i} style={{ padding: '5px 8px', borderRadius: 6, background: s.hi ? `${s.c}15` : 'rgba(0,0,0,0.06)', border: s.hi ? `1px solid ${s.c}30` : 'none', textAlign: 'center' }}>
+                          <div style={{ fontSize: 7, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>{s.l}</div>
+                          <div style={{ fontSize: s.hi ? 13 : 11, fontWeight: 700, color: s.c }}>₨{(s.v||0).toLocaleString()}</div>
+                        </div>
+                      ))}
                     </div>
-                    {/* Profit Calculation */}
-                    <div style={{ marginTop: 10, padding: '12px 16px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(34,197,94,0.06), rgba(99,102,241,0.04))', border: '1px solid rgba(34,197,94,0.15)' }}>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>Company Profit Calculation</div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
-                        <span>₨{R.toLocaleString()}</span>
+                    {/* Profit formula */}
+                    <div style={{ padding: '10px 14px', borderRadius: 10, background: 'linear-gradient(135deg, rgba(34,197,94,0.06), rgba(99,102,241,0.04))', border: '1px solid rgba(34,197,94,0.15)' }}>
+                      <div style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>Company Profit</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12 }}>
+                        <span>₨{rentWithPaid.toLocaleString()}</span>
                         <span style={{ color: '#ef4444' }}>− ₨{D.toLocaleString()}</span>
                         <span style={{ color: '#ef4444' }}>− ₨{C.toLocaleString()}</span>
                         <span style={{ color: '#ef4444' }}>− ₨{G.toLocaleString()}</span>
                         <span style={{ color: 'var(--text-muted)' }}>=</span>
-                        <span style={{ fontWeight: 700, color: '#fbbf24' }}>₨{(R - D - C - G).toLocaleString()}</span>
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>(Rent Profit)</span>
-                        <span style={{ color: '#4ade80' }}>+ ₨{BB.toLocaleString()}</span>
-                        <span style={{ color: '#86efac' }}>+ ₨{TT.toLocaleString()}</span>
+                        <span style={{ fontWeight: 700, color: '#fbbf24' }}>₨{profitByRent.toLocaleString()}</span>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>(Rent Profit)</span>
+                        <span style={{ color: '#fcd34d' }}>+ BB ₨{BB.toLocaleString()}</span>
+                        <span style={{ color: '#86efac' }}>+ TT ₨{TT.toLocaleString()}</span>
                         <span style={{ color: 'var(--text-muted)' }}>=</span>
-                        <span style={{ fontWeight: 800, fontSize: 16, color: '#22c55e', padding: '2px 12px', borderRadius: 6, background: 'rgba(34,197,94,0.1)' }}>
-                          ₨{(R - D - C - G + BB + TT).toLocaleString()}
+                        <span style={{ fontWeight: 800, fontSize: 15, color: '#22c55e', padding: '2px 10px', borderRadius: 6, background: 'rgba(34,197,94,0.1)' }}>
+                          ₨{totalProfit.toLocaleString()}
                         </span>
-                        <span style={{ color: '#22c55e', fontWeight: 700, fontSize: 11 }}>Total Company Profit</span>
                       </div>
                     </div>
                   </div>
@@ -341,40 +353,46 @@ export default function VoucherList({ isAdmin }) {
                     <thead>
                       <tr style={{ fontSize: 10 }}>
                         <th>ID</th><th>City</th><th>Bilties</th>
-                        <th>Rent</th><th>Delivery</th><th>After Del.</th>
+                        <th>Rent w/ Paid</th><th>Delivery</th><th>After Del.</th>
                         <th>Comm.</th><th>After Comm.</th><th>Given</th>
+                        <th style={{ color: '#fbbf24' }}>Profit</th>
                         <th>Labor</th><th>TT</th><th>BB</th><th>Adv.</th>
-                        <th style={{ color: '#22c55e' }}>Net</th><th style={{ color: '#4ade80' }}>Remaining</th><th></th>
+                        <th style={{ color: '#22c55e' }}>Total Net</th>
+                        <th style={{ color: '#4ade80' }}>Remaining</th><th></th>
                       </tr>
                     </thead>
                     <tbody>
                       {g.vouchers.map(v => {
                         const rent = v.totalRent||0;
                         const del = v.deliveryCharges||0;
-                        const afterDel = rent - del;
                         const comm = v.totalCommission||0;
-                        const afterComm = afterDel - comm;
                         const given = v.vehicleRent||0;
                         const labor = v.totalLabor||0;
                         const tt = v.totalTt||0;
                         const bb = v.totalBiltyCharges||0;
                         const adv = v.totalAdvance||0;
+                        const paidTotal = (v.bilties||[]).filter(b=>b.isPaid).reduce((s,b) => s+(b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0), 0);
+                        const rentWPaid = rent + paidTotal;
+                        const afterDel = rentWPaid - del;
+                        const afterComm = afterDel - comm;
+                        const profit = rentWPaid - del - comm - given;
                         const totalNet = rent + labor + bb + tt + adv;
-                        const remaining = afterComm - given + bb + tt;
+                        const remaining = totalNet - del - comm - given;
                         return (
                         <tr key={v.id}>
                           <td style={{ fontWeight: 600 }}>#{v.id}</td>
                           <td>{v.city?.name}</td>
                           <td>{(v.bilties || []).length}</td>
-                          <td>₨{rent.toLocaleString()}</td>
-                          <td style={{ color: '#f59e0b' }}>₨{del.toLocaleString()}</td>
+                          <td style={{ color: '#a5b4fc' }}>₨{rentWPaid.toLocaleString()}</td>
+                          <td style={{ color: '#ef4444' }}>₨{del.toLocaleString()}</td>
                           <td style={{ color: '#a5b4fc' }}>₨{afterDel.toLocaleString()}</td>
                           <td style={{ color: '#f87171' }}>₨{comm.toLocaleString()}</td>
                           <td style={{ color: '#a5b4fc' }}>₨{afterComm.toLocaleString()}</td>
                           <td style={{ color: '#ef4444' }}>₨{given.toLocaleString()}</td>
-                          <td>₨{labor.toLocaleString()}</td>
-                          <td>₨{tt.toLocaleString()}</td>
-                          <td>₨{bb.toLocaleString()}</td>
+                          <td style={{ fontWeight: 700, color: '#fbbf24' }}>₨{profit.toLocaleString()}</td>
+                          <td style={{ color: '#7dd3fc' }}>₨{labor.toLocaleString()}</td>
+                          <td style={{ color: '#86efac' }}>₨{tt.toLocaleString()}</td>
+                          <td style={{ color: '#fcd34d' }}>₨{bb.toLocaleString()}</td>
                           <td style={{ color: '#4ade80' }}>₨{adv.toLocaleString()}</td>
                           <td style={{ fontWeight: 700, color: '#22c55e' }}>₨{totalNet.toLocaleString()}</td>
                           <td style={{ fontWeight: 700, color: '#4ade80' }}>₨{remaining.toLocaleString()}</td>
@@ -384,22 +402,27 @@ export default function VoucherList({ isAdmin }) {
                       {/* Totals */}
                       {(() => {
                         const tRent=g.totalRent||0, tDel=g.totalDeliveryCharges||0, tComm=g.totalCommission||0, tGiven=g.totalVehicleRent||0;
-                        const tAfterDel=tRent-tDel, tAfterComm=tAfterDel-tComm;
                         const tLabor=g.totalLabor||0, tTT=g.totalTt||0, tBB=g.totalBiltyCharges||0, tAdv=g.totalAdvance||0;
-                        const tNet=tRent+tLabor+tBB+tTT+tAdv, tRemaining=tAfterComm-tGiven+tBB+tTT;
+                        const tPaid=(g.vouchers||[]).reduce((s,v) => s+(v.bilties||[]).filter(b=>b.isPaid).reduce((ss,b) => ss+(b.rent||0)+(b.labor||0)+(b.biltyCharges||0)+(b.tt||0)+(b.advance||0),0),0);
+                        const tRentWPaid=tRent+tPaid;
+                        const tAfterDel=tRentWPaid-tDel, tAfterComm=tAfterDel-tComm;
+                        const tProfit=tRentWPaid-tDel-tComm-tGiven;
+                        const tNet=tRent+tLabor+tBB+tTT+tAdv;
+                        const tRemaining=tNet-tDel-tComm-tGiven;
                         return (
                       <tr style={{ fontWeight: 700, background: 'rgba(99,102,241,0.04)', borderTop: '2px solid var(--border)' }}>
                         <td colSpan="2">TOTAL</td>
                         <td>{g.biltyCount}</td>
-                        <td>₨{tRent.toLocaleString()}</td>
-                        <td style={{ color: '#f59e0b' }}>₨{tDel.toLocaleString()}</td>
+                        <td style={{ color: '#a5b4fc' }}>₨{tRentWPaid.toLocaleString()}</td>
+                        <td style={{ color: '#ef4444' }}>₨{tDel.toLocaleString()}</td>
                         <td style={{ color: '#a5b4fc' }}>₨{tAfterDel.toLocaleString()}</td>
                         <td style={{ color: '#f87171' }}>₨{tComm.toLocaleString()}</td>
                         <td style={{ color: '#a5b4fc' }}>₨{tAfterComm.toLocaleString()}</td>
                         <td style={{ color: '#ef4444' }}>₨{tGiven.toLocaleString()}</td>
-                        <td>₨{tLabor.toLocaleString()}</td>
-                        <td>₨{tTT.toLocaleString()}</td>
-                        <td>₨{tBB.toLocaleString()}</td>
+                        <td style={{ fontWeight: 700, color: '#fbbf24' }}>₨{tProfit.toLocaleString()}</td>
+                        <td style={{ color: '#7dd3fc' }}>₨{tLabor.toLocaleString()}</td>
+                        <td style={{ color: '#86efac' }}>₨{tTT.toLocaleString()}</td>
+                        <td style={{ color: '#fcd34d' }}>₨{tBB.toLocaleString()}</td>
                         <td style={{ color: '#4ade80' }}>₨{tAdv.toLocaleString()}</td>
                         <td style={{ color: '#22c55e' }}>₨{tNet.toLocaleString()}</td>
                         <td style={{ color: '#4ade80' }}>₨{tRemaining.toLocaleString()}</td>

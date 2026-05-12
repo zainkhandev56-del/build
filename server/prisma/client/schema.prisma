@@ -150,6 +150,7 @@ model Voucher {
   totalAdvance      Int       @default(0) @map("total_advance")
   totalCommission   Int       @default(0) @map("total_commission")
   deliveryCharges   Int       @default(0) @map("delivery_charges")
+  laborTip          Int       @default(0) @map("labor_tip")
   vehicleRent       Int       @default(0) @map("vehicle_rent")
   grandTotal        Int       @default(0) @map("grand_total")
   cancelReason      String?   @map("cancel_reason")

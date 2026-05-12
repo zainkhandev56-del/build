@@ -149,7 +149,7 @@ export default function VoucherCreate() {
           calcRent = Math.round(qty * rentRate);
           calcLabor = Math.round(qty * laborRate);
         }
-        const updates = { rent: calcRent, labor: calcLabor };
+        const updates = { rent: Math.round(calcRent), labor: Math.round(calcLabor) };
         if (res.data.biltyCharges > 0) updates.biltyCharges = res.data.biltyCharges;
         if (res.data.tt > 0) updates.tt = res.data.tt;
         setBiltyForm(prev => ({ ...prev, ...updates }));
@@ -162,16 +162,23 @@ export default function VoucherCreate() {
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
     if (!matchItem) return;
 
-    // Find party for rate lookup (same logic as single-item lookup)
+    // Find party for rate lookup — check any matching party record (including sub-item records)
     let lookupPartyId = null;
     const senderName = biltyForm.senderName?.trim();
     if (senderName) {
-      const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER');
-      if (sp && sp.itemId === matchItem.id && sp.rent > 0) lookupPartyId = sp.id;
+      const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER' && p.itemId === matchItem.id);
+      if (sp && (sp.rent > 0 || sp.subItemId)) lookupPartyId = sp.id;
     }
     if (!lookupPartyId) {
-      const rp = parties.find(p => p.name.toLowerCase() === biltyForm.partyName.trim().toLowerCase() && p.cityId === session.cityId);
-      if (rp && (rp.itemId === matchItem.id || !rp.itemId) && rp.rent > 0) lookupPartyId = rp.id;
+      const receiverName = biltyForm.partyName.trim().toLowerCase();
+      // Find any party record matching this name + item (could be main or sub-item record)
+      const rp = parties.find(p => p.name.toLowerCase() === receiverName && p.cityId === session.cityId && p.itemId === matchItem.id && (p.rent > 0 || p.subItemId));
+      if (rp) lookupPartyId = rp.id;
+      // Fallback: any party with this name
+      if (!lookupPartyId) {
+        const rpAny = parties.find(p => p.name.toLowerCase() === receiverName && p.cityId === session.cityId && p.itemId === matchItem.id);
+        if (rpAny) lookupPartyId = rpAny.id;
+      }
     }
 
     // Collect sub-items with qty > 0
@@ -206,7 +213,7 @@ export default function VoucherCreate() {
         newRates[r.subItemId] = { rent, labor, rentRate: r.rentRate, laborRate: r.laborRate };
       });
       setSubItemRates(newRates);
-      const updates = { quantity: totalQty, rent: totalRent, labor: totalLabor };
+      const updates = { quantity: totalQty, rent: Math.round(totalRent), labor: Math.round(totalLabor) };
       // Auto-fill biltyCharges/TT from first result that has them
       const firstWithCharges = results.find(r => r.biltyCharges > 0);
       const firstWithTT = results.find(r => r.tt > 0);
@@ -217,9 +224,9 @@ export default function VoucherCreate() {
   }, [subItemQtys, availableSubItems, session?.cityId, biltyForm.itemName, biltyForm.partyName, biltyForm.senderName, items, parties, step]);
 
   const biltyNetAmount = useMemo(() => {
-    return (parseInt(biltyForm.rent) || 0) + (parseInt(biltyForm.labor) || 0) +
+    return Math.round((parseInt(biltyForm.rent) || 0) + (parseInt(biltyForm.labor) || 0) +
            (parseInt(biltyForm.biltyCharges) || 0) + (parseInt(biltyForm.tt) || 0) +
-           (parseInt(biltyForm.advance) || 0);
+           (parseInt(biltyForm.advance) || 0));
   }, [biltyForm.rent, biltyForm.labor, biltyForm.biltyCharges, biltyForm.tt, biltyForm.advance]);
 
   async function handleAddBilty(e) {
@@ -330,12 +337,16 @@ export default function VoucherCreate() {
   const senderParties = useMemo(() => {
     let list = parties.filter(p => p.cityId === session?.cityId && p.partyType === 'SENDER');
     if (selectedItemObj) list = list.filter(p => p.itemId === selectedItemObj.id || !p.itemId);
-    return list;
+    // Deduplicate by name
+    const seen = new Set();
+    return list.filter(p => { if (seen.has(p.name.toLowerCase())) return false; seen.add(p.name.toLowerCase()); return true; });
   }, [parties, session?.cityId, selectedItemObj]);
   const receiverParties = useMemo(() => {
     let list = parties.filter(p => p.cityId === session?.cityId && p.partyType === 'RECEIVER');
     if (selectedItemObj) list = list.filter(p => p.itemId === selectedItemObj.id || !p.itemId);
-    return list;
+    // Deduplicate by name
+    const seen = new Set();
+    return list.filter(p => { if (seen.has(p.name.toLowerCase())) return false; seen.add(p.name.toLowerCase()); return true; });
   }, [parties, session?.cityId, selectedItemObj]);
 
   // Sort and group bilties
@@ -518,35 +529,30 @@ export default function VoucherCreate() {
                 {/* Sub-item dropdown hidden — multi sub-item qty section shown below */}
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Sender</label>
-                  <select className="form-select" value={biltyForm.senderName} onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))} disabled={!selectedItemObj}>
-                    <option value="">{selectedItemObj ? 'Select sender...' : 'Select item first'}</option>
-                    {senderParties.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                    <option value="__new__">+ Add New Sender</option>
-                  </select>
-                  {biltyForm.senderName === '__new__' && (
-                    <input className="form-input" style={{ marginTop: 6 }} autoFocus placeholder="Type new sender name..."
-                      onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value === '' ? '__new__' : e.target.value}))}
-                      onBlur={e => { if (!e.target.value.trim()) setBiltyForm(f => ({...f, senderName: ''})); }} />
-                  )}
+                  <input className="form-input" list="sender-list" value={biltyForm.senderName}
+                    onChange={e => setBiltyForm(f => ({...f, senderName: e.target.value}))}
+                    placeholder={selectedItemObj ? 'Type or select sender...' : 'Select item first'}
+                    disabled={!selectedItemObj} />
+                  <datalist id="sender-list">
+                    {senderParties.map(p => <option key={p.id} value={p.name} />)}
+                  </datalist>
                 </div>
                 <div className="form-group" style={{ flex: 1.5 }}>
                   <label className="form-label">Receiver</label>
-                  <select className="form-select" value={biltyForm.partyName} onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))} disabled={!selectedItemObj} required>
-                    <option value="">{selectedItemObj ? 'Select receiver...' : 'Select item first'}</option>
-                    {receiverParties.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                    <option value="__new__">+ Add New Receiver</option>
-                  </select>
-                  {biltyForm.partyName === '__new__' && (
-                    <input className="form-input" style={{ marginTop: 6 }} autoFocus placeholder="Type new receiver name..."
-                      onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value === '' ? '__new__' : e.target.value}))}
-                      onBlur={e => { if (!e.target.value.trim()) setBiltyForm(f => ({...f, partyName: ''})); }} />
-                  )}
+                  <input className="form-input" list="receiver-list" value={biltyForm.partyName}
+                    onChange={e => setBiltyForm(f => ({...f, partyName: e.target.value}))}
+                    placeholder={selectedItemObj ? 'Type or select receiver...' : 'Select item first'}
+                    disabled={!selectedItemObj} required />
+                  <datalist id="receiver-list">
+                    {receiverParties.map(p => <option key={p.id} value={p.name} />)}
+                  </datalist>
                 </div>
                 {/* Single Quantity field — hidden when item has sub-items */}
                 {availableSubItems.length === 0 && (
                   <div className="form-group">
-                    <label className="form-label">{selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity'}</label>
-                    <input className="form-input" type="number" min="0" value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()} />
+                    <label className="form-label">{selectedItemObj?.chargeBy === 'WEIGHT' ? 'Weight (kg)' : 'Quantity'} <span style={{ color: '#ef4444' }}>*</span></label>
+                    <input className="form-input" type="number" min="1" required value={biltyForm.quantity} onChange={e => setBiltyForm(f => ({...f, quantity: e.target.value}))} onFocus={e => e.target.select()}
+                      style={!biltyForm.quantity || parseInt(biltyForm.quantity) <= 0 ? { borderColor: 'rgba(239,68,68,0.4)' } : {}} />
                   </div>
                 )}
                 {availableSubItems.length === 0 && selectedItemObj?.chargeBy === 'WEIGHT' && (
@@ -802,9 +808,9 @@ export default function VoucherCreate() {
           </div>
 
           <div className="form-actions">
-            <button className="btn-primary" onClick={() => navigate(`/voucher/${session.id}`)} disabled={sortedBilties.length === 0} style={{ padding: '12px 24px', fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <a href={`/voucher/${session.id}`} className="btn-primary" style={{ padding: '12px 24px', fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none', pointerEvents: sortedBilties.length === 0 ? 'none' : 'auto', opacity: sortedBilties.length === 0 ? 0.5 : 1 }}>
               See Voucher <ArrowRight size={18} />
-            </button>
+            </a>
           </div>
         </>
       )}

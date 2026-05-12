@@ -204,11 +204,12 @@ router.post('/', async (req, res) => {
 // PUT /api/vouchers/:id — Edit voucher header (vehicle, driver, etc.)
 router.put('/:id', async (req, res) => {
   try {
-    const { vehicleNumber, driverName, deliveryCharges, vehicleRent } = req.body;
+    const { vehicleNumber, driverName, deliveryCharges, laborTip, vehicleRent } = req.body;
     const updateData = {};
     if (vehicleNumber !== undefined) updateData.vehicleNumber = vehicleNumber;
     if (driverName !== undefined) updateData.driverName = driverName;
     if (deliveryCharges !== undefined) updateData.deliveryCharges = parseInt(deliveryCharges) || 0;
+    if (laborTip !== undefined) updateData.laborTip = parseInt(laborTip) || 0;
     if (vehicleRent !== undefined) updateData.vehicleRent = parseInt(vehicleRent) || 0;
 
     await prisma.voucher.update({ where: { id: parseInt(req.params.id) }, data: updateData });
@@ -247,9 +248,10 @@ router.put('/:id/add-bilties', async (req, res) => {
 // PUT /api/vouchers/:id/close — Close/lock voucher with deductions
 router.put('/:id/close', async (req, res) => {
   try {
-    const { deliveryCharges, vehicleRent } = req.body;
+    const { deliveryCharges, laborTip, vehicleRent } = req.body;
     const data = { status: 'CLOSED' };
     if (deliveryCharges !== undefined) data.deliveryCharges = parseInt(deliveryCharges) || 0;
+    if (laborTip !== undefined) data.laborTip = parseInt(laborTip) || 0;
     if (vehicleRent !== undefined) data.vehicleRent = parseInt(vehicleRent) || 0;
 
     await prisma.voucher.update({ where: { id: parseInt(req.params.id) }, data });
@@ -348,8 +350,8 @@ async function recalcVoucher(voucherId) {
   const toPayBilties = bilties.filter(b => !b.isPaid && !b.isFree);
   const toPaySum = toPayBilties.reduce((s, b) => s + (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0), 0);
 
-  // Grand total = toPaySum - deliveryCharges - vehicleRent (commission NOT included)
-  totals.grandTotal = toPaySum - (voucher.deliveryCharges || 0) - (voucher.vehicleRent || 0);
+  // Grand total = toPaySum - deliveryCharges - laborTip - vehicleRent (commission NOT included)
+  totals.grandTotal = toPaySum - (voucher.deliveryCharges || 0) - (voucher.laborTip || 0) - (voucher.vehicleRent || 0);
 
   const updated = await prisma.voucher.update({ where: { id: voucherId }, data: totals });
 

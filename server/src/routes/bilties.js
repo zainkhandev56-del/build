@@ -160,6 +160,21 @@ router.post('/', async (req, res) => {
       include: { city: true, party: true, item: true },
     });
 
+    // Recalc voucher totals after adding bilty
+    if (bilty.voucherId) {
+      const vBilties = await prisma.bilty.findMany({ where: { voucherId: bilty.voucherId } });
+      const v = await prisma.voucher.findUnique({ where: { id: bilty.voucherId } });
+      const totals = vBilties.reduce((a, b) => ({
+        totalRent: a.totalRent + (b.rent || 0), totalLabor: a.totalLabor + (b.labor || 0),
+        totalBiltyCharges: a.totalBiltyCharges + (b.biltyCharges || 0), totalTt: a.totalTt + (b.tt || 0),
+        totalAdvance: a.totalAdvance + (b.advance || 0), totalCommission: a.totalCommission + (b.commission || 0),
+      }), { totalRent: 0, totalLabor: 0, totalBiltyCharges: 0, totalTt: 0, totalAdvance: 0, totalCommission: 0 });
+      const unpaid = vBilties.filter(b => !b.isPaid && !b.isFree);
+      const unpaidSum = unpaid.reduce((s, b) => s + (b.rent||0) + (b.labor||0) + (b.biltyCharges||0) + (b.tt||0) + (b.advance||0), 0);
+      totals.grandTotal = unpaidSum - (v?.deliveryCharges||0) - (v?.laborTip||0) - (v?.vehicleRent||0);
+      await prisma.voucher.update({ where: { id: bilty.voucherId }, data: totals });
+    }
+
     res.status(201).json(bilty);
   } catch (err) {
     console.error(err);

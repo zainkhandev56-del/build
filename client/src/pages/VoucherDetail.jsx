@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { vouchersAPI, biltiesAPI, partiesAPI, ratesAPI } from '../services/api';
 import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
-import { CheckCircle, XCircle, Printer, Edit, Trash2, ArrowUpDown, X, Zap, Gift, Wallet } from 'lucide-react';
+import { CheckCircle, XCircle, Printer, Edit, Trash2, ArrowUpDown, X, Zap, Gift, Wallet, ChevronUp, ChevronDown } from 'lucide-react';
 
 export default function VoucherDetail({ isAdmin }) {
   const { id } = useParams();
@@ -13,12 +13,15 @@ export default function VoucherDetail({ isAdmin }) {
   const [detachTarget, setDetachTarget] = useState(null);
 
   const [deliveryCharges, setDeliveryCharges] = useState('');
+  const [laborTip, setLaborTip] = useState('');
   const [vehicleRent, setVehicleRent] = useState('');
   const [closing, setClosing] = useState(false);
 
   // Sort
   const [sortBy, setSortBy] = useState('default');
   const [showTotalRent, setShowTotalRent] = useState(false); // false=unpaid, true=total
+  const [subCityOrder, setSubCityOrder] = useState([]);
+  const [filterSubCity, setFilterSubCity] = useState('');
 
   // Party detail modal
   const [partyDetail, setPartyDetail] = useState(null);
@@ -29,26 +32,31 @@ export default function VoucherDetail({ isAdmin }) {
   const deliveryRef = useRef(null);
   const vehicleRentRef = useRef(null);
 
-  function loadVoucher() {
+  function loadVoucher(signal) {
     vouchersAPI.get(id).then(res => {
+      if (signal?.aborted) return;
       const v = res.data;
       setVoucher(v);
       setDeliveryCharges(v.deliveryCharges > 0 ? String(v.deliveryCharges) : '');
+      setLaborTip(v.laborTip > 0 ? String(v.laborTip) : '');
       setVehicleRent(v.vehicleRent > 0 ? String(v.vehicleRent) : '');
-
-      // Don't auto-fill here — the useEffect with computedTotals handles auto-calculation
       setLoading(false);
-    });
+    }).catch(() => { if (!signal?.aborted) setLoading(false); });
   }
 
   useEffect(() => {
-    loadVoucher();
-    partiesAPI.list({ paginate: false }).then(res => setAllParties(res.data?.data || []));
+    const ac = new AbortController();
+    setLoading(true);
+    setVoucher(null);
+    loadVoucher(ac.signal);
+    partiesAPI.list({ paginate: false }).then(res => { if (!ac.signal.aborted) setAllParties(res.data?.data || []); });
+    return () => ac.abort();
   }, [id]);
 
-  useEffect(() => {
-    if (!loading && voucher && !isAdmin && voucher.status !== 'OPEN') navigate('/vouchers');
-  }, [loading, voucher, isAdmin]);
+  // Operator can only see OPEN vouchers — redirect via render (not useEffect)
+  if (!loading && voucher && !isAdmin && voucher.status !== 'OPEN') {
+    return <Navigate to="/vouchers" replace />;
+  }
 
   async function handleDetach() {
     if (!detachTarget) return;
@@ -76,9 +84,14 @@ export default function VoucherDetail({ isAdmin }) {
     try {
       await vouchersAPI.close(voucher.id, {
         deliveryCharges: parseInt(deliveryCharges) || 0,
+        laborTip: parseInt(laborTip) || 0,
         vehicleRent: parseInt(vehicleRent) || 0
       });
       toast.success('Voucher closed');
+      if (!isAdmin) {
+        window.location.href = '/vouchers';
+        return;
+      }
       loadVoucher();
     } catch { toast.error('Failed to close'); }
     finally { setClosing(false); }
@@ -88,6 +101,7 @@ export default function VoucherDetail({ isAdmin }) {
     try {
       await vouchersAPI.update(voucher.id, {
         deliveryCharges: parseInt(deliveryCharges) || 0,
+        laborTip: parseInt(laborTip) || 0,
         vehicleRent: parseInt(vehicleRent) || 0,
       });
       toast.success('Deductions saved');
@@ -154,11 +168,63 @@ export default function VoucherDetail({ isAdmin }) {
           const bSpec2 = allParties.find(p => p.id === b.partyId);
           return ((bSpec2?.rent || 0) > 0 ? 1 : 0) - ((aSpec2?.rent || 0) > 0 ? 1 : 0);
         }
+        case 'subCity': return (a.subCity || '').localeCompare(b.subCity || '');
         default: return 0;
       }
     });
     return list;
   }, [bilties, sortBy, allParties]);
+
+  // Sub-city helpers
+  const allSubCities = useMemo(() => {
+    const set = new Set();
+    bilties.filter(b => b.status !== 'CANCELLED' && b.subCity).forEach(b => set.add(b.subCity));
+    return [...set];
+  }, [bilties]);
+
+  useEffect(() => {
+    setSubCityOrder(prev => {
+      const existing = prev.filter(sc => allSubCities.includes(sc));
+      const newOnes = allSubCities.filter(sc => !existing.includes(sc));
+      return [...existing, ...newOnes];
+    });
+  }, [allSubCities]);
+
+  const filteredBilties = useMemo(() => {
+    if (!filterSubCity) return sortedBilties;
+    return sortedBilties.filter(b => (b.subCity || '') === filterSubCity);
+  }, [sortedBilties, filterSubCity]);
+
+  const groupedBilties = useMemo(() => {
+    if (sortBy !== 'subCity') return [{ key: 'all', label: null, bilties: filteredBilties }];
+    const groups = {};
+    filteredBilties.forEach(b => {
+      const key = b.subCity || '__none__';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(b);
+    });
+    const ordered = [];
+    subCityOrder.forEach(sc => {
+      if (groups[sc]) { ordered.push({ key: sc, label: sc, bilties: groups[sc] }); delete groups[sc]; }
+    });
+    Object.entries(groups).forEach(([k, v]) => {
+      if (k !== '__none__') ordered.push({ key: k, label: k, bilties: v });
+    });
+    if (groups['__none__']) ordered.push({ key: '__none__', label: 'No Sub-City', bilties: groups['__none__'] });
+    return ordered;
+  }, [filteredBilties, sortBy, subCityOrder]);
+
+  function moveSubCity(sc, dir) {
+    setSubCityOrder(prev => {
+      const arr = [...prev];
+      const idx = arr.indexOf(sc);
+      if (idx < 0) return arr;
+      const newIdx = dir === 'up' ? idx - 1 : idx + 1;
+      if (newIdx < 0 || newIdx >= arr.length) return arr;
+      [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
+      return arr;
+    });
+  }
 
   // Commission bilties
   const commissionBilties = useMemo(() => bilties.filter(b => (b.commission || 0) > 0), [bilties]);
@@ -214,10 +280,11 @@ export default function VoucherDetail({ isAdmin }) {
   const breakdown = useMemo(() => {
     const unpaidGross = computedTotals.unpaidRent + computedTotals.unpaidLabor + computedTotals.unpaidBB + computedTotals.unpaidTT + computedTotals.unpaidAdvance;
     const del = parseInt(deliveryCharges) || 0;
+    const lt = parseInt(laborTip) || 0;
     const vr = parseInt(vehicleRent) || 0;
-    const remaining = unpaidGross - del - vr;
-    return { unpaidGross, delivery: del, vehicleRent: vr, remaining };
-  }, [computedTotals, deliveryCharges, vehicleRent]);
+    const remaining = unpaidGross - del - lt - vr;
+    return { unpaidGross, delivery: del, laborTip: lt, vehicleRent: vr, remaining };
+  }, [computedTotals, deliveryCharges, laborTip, vehicleRent]);
 
   const liveNetAmount = breakdown.remaining;
 
@@ -314,6 +381,13 @@ export default function VoucherDetail({ isAdmin }) {
                   onFocus={handleFocus} onKeyDown={e => handleFieldKeyDown(e, vehicleRentRef)}
                   disabled={!isOpen} style={{ fontSize: 16, fontWeight: 700, marginTop: 4 }} />
               </div>
+              <div className="form-group" style={{ margin: '0 0 8px' }}>
+                <label style={{ fontSize: 13, color: '#ef4444' }}>− Labor Tip</label>
+                <input className="form-input" type="number" min="0" step="1"
+                  value={laborTip} onChange={handleNumInput(setLaborTip)}
+                  onFocus={handleFocus}
+                  disabled={!isOpen} style={{ fontSize: 16, fontWeight: 700, marginTop: 4 }} />
+              </div>
               <div className="form-group" style={{ margin: 0 }}>
                 <label style={{ fontSize: 13, color: '#ef4444' }}>− Given Rent (Vehicle)</label>
                 <input ref={vehicleRentRef} className="form-input" type="number" min="0" step="1"
@@ -373,10 +447,40 @@ export default function VoucherDetail({ isAdmin }) {
               <option value="net-high">Net High→Low</option>
               <option value="general">General First</option>
               <option value="specific">Specific First</option>
+              {allSubCities.length > 0 && <option value="subCity">By Sub-City</option>}
             </select>
           </div>
+          {allSubCities.length > 0 && (
+            <select className="form-select" value={filterSubCity} onChange={e => setFilterSubCity(e.target.value)}
+              style={{ fontSize: 12, height: 36, width: 150, appearance: 'auto' }}>
+              <option value="">All Sub-Cities</option>
+              {allSubCities.sort().map(sc => <option key={sc} value={sc}>{sc}</option>)}
+            </select>
+          )}
         </div>
       </div>
+
+      {/* Sub-City Reorder Panel */}
+      {sortBy === 'subCity' && subCityOrder.length > 0 && (
+        <div style={{ marginBottom: 16, padding: '12px 18px', borderRadius: 10, background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.15)' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#818cf8', marginBottom: 8, textTransform: 'uppercase' }}>Sub-City Order</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {subCityOrder.map((sc, idx) => (
+              <div key={sc} style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 10px', borderRadius: 8, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)' }}>
+                <button onClick={() => moveSubCity(sc, 'up')} disabled={idx === 0}
+                  style={{ background: 'none', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', padding: 0, color: idx === 0 ? 'var(--text-muted)' : '#818cf8', opacity: idx === 0 ? 0.3 : 1 }}>
+                  <ChevronUp size={14} />
+                </button>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#a5b4fc', padding: '0 4px' }}>{sc}</span>
+                <button onClick={() => moveSubCity(sc, 'down')} disabled={idx === subCityOrder.length - 1}
+                  style={{ background: 'none', border: 'none', cursor: idx === subCityOrder.length - 1 ? 'default' : 'pointer', padding: 0, color: idx === subCityOrder.length - 1 ? 'var(--text-muted)' : '#818cf8', opacity: idx === subCityOrder.length - 1 ? 0.3 : 1 }}>
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {bilties.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No bilties.</div>
@@ -393,7 +497,13 @@ export default function VoucherDetail({ isAdmin }) {
               </tr>
             </thead>
             <tbody>
-              {sortedBilties.map((b, i) => {
+              {groupedBilties.map(group => (<React.Fragment key={group.key}>
+              {group.label && (
+                <tr><td colSpan={isOpen ? 15 : 14} style={{ padding: '8px 12px', background: 'rgba(99,102,241,0.06)', fontWeight: 700, fontSize: 12, color: '#818cf8' }}>
+                  {group.label} ({group.bilties.length})
+                </td></tr>
+              )}
+              {group.bilties.map((b, i) => {
                 const biltyNet = (b.rent || 0) + (b.labor || 0) + (b.biltyCharges || 0) + (b.tt || 0) + (b.advance || 0);
                 const nature = b.senderName ? 'S' : 'R';
                 const partyData = allParties.find(p => p.id === b.partyId);
@@ -428,8 +538,8 @@ export default function VoucherDetail({ isAdmin }) {
                       </div>
                     </td>
                     <td style={{ fontSize: 12 }}>{b.item?.name}</td>
-                    <td style={{ fontWeight: 600 }}>{b.quantity}</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{b.weightQty > 0 ? b.weightQty : '—'}</td>
+                    <td style={{ fontWeight: 600 }}>{b.item?.chargeBy === 'WEIGHT' ? (b.weightQty > 0 ? b.weightQty : '—') : b.quantity}</td>
+                    <td style={{ color: 'var(--text-muted)' }}>{b.item?.chargeBy === 'WEIGHT' ? b.quantity : (b.weightQty > 0 ? b.weightQty : '—')}</td>
                     <td><span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, fontWeight: 700, background: 'rgba(99,102,241,0.08)', color: '#a5b4fc' }}>{(b.rent || 0).toLocaleString()}</span></td>
                     <td><span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, fontWeight: 700, background: 'rgba(14,165,233,0.08)', color: '#7dd3fc' }}>{(b.labor || 0).toLocaleString()}</span></td>
                     <td>{(b.biltyCharges || 0) > 0 ? <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, fontWeight: 700, background: 'rgba(245,158,11,0.08)', color: '#fcd34d' }}>{b.biltyCharges}</span> : <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>}</td>
@@ -454,6 +564,7 @@ export default function VoucherDetail({ isAdmin }) {
                   </tr>
                 );
               })}
+              </React.Fragment>))}
               {/* Totals Row — unpaid only */}
               <tr style={{ fontWeight: 700, background: 'rgba(99,102,241,0.04)', borderTop: '2px solid var(--border)' }}>
                 <td colSpan="7">UNPAID TOTAL ({bilties.filter(b => !b.isPaid).length} bilties)</td>

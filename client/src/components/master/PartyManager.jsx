@@ -24,7 +24,7 @@ export default function PartyManager() {
   const [expandedItems, setExpandedItems] = useState({});
   const [itemTab, setItemTab] = useState({});
   const [itemTypeTab, setItemTypeTab] = useState({});
-  const [selectedItemFilter, setSelectedItemFilter] = useState('all'); // 'all' or itemName
+  const [selectedItemFilter, setSelectedItemFilter] = useState(null);
   const [perItemSort, setPerItemSort] = useState({}); // {[itemName]: 'name-asc'}
 
   // Sort
@@ -211,12 +211,19 @@ export default function PartyManager() {
     } catch { toast.error('Failed to load history.'); }
   }
 
+  // Count unique parties by name (not by record count)
+  function uniqueCount(list) {
+    return new Set(list.map(p => p.name.toLowerCase())).size;
+  }
+
   const cityGroups = useMemo(() => {
     const groups = {};
     allParties.forEach(p => {
-      if (!groups[p.cityId]) groups[p.cityId] = { name: p.city?.name || 'Unknown', count: 0 };
-      groups[p.cityId].count++;
+      if (!groups[p.cityId]) groups[p.cityId] = { name: p.city?.name || 'Unknown', parties: [] };
+      groups[p.cityId].parties.push(p);
     });
+    // Count unique names per city
+    Object.values(groups).forEach(g => { g.count = uniqueCount(g.parties); });
     return groups;
   }, [allParties]);
 
@@ -359,9 +366,6 @@ export default function PartyManager() {
       {/* ─── City Cards ─── */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h3 style={{ fontSize: 16, margin: 0 }}>Select a City to View Parties</h3>
-        <button className="btn-secondary btn-sm" onClick={loadHistory} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <History size={14} /> History
-        </button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 20 }}>
         {Object.entries(cityGroups).map(([cId, group]) => (
@@ -387,7 +391,7 @@ export default function PartyManager() {
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ fontSize: 16, margin: 0 }}>
-              {cityGroups[selectedCity]?.name} — Parties <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({cityParties.length})</span>
+              {cityGroups[selectedCity]?.name} — Parties <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 400 }}>({uniqueCount(cityParties)})</span>
             </h3>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <div style={{ position: 'relative', width: 155 }}>
@@ -410,42 +414,30 @@ export default function PartyManager() {
             </div>
           </div>
 
-          {/* Horizontal item tabs */}
+          {/* Horizontal item tabs — smooth scrolling */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 14, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
-            <button type="button" onClick={() => {
-              const allNames = ['all', ...groupedParties.map(g => g.itemName)];
-              const idx = allNames.indexOf(selectedItemFilter);
-              const prev = idx > 0 ? allNames[idx - 1] : allNames[allNames.length - 1];
-              setSelectedItemFilter(prev);
-              if (prev !== 'all') setExpandedItems(p => ({ ...p, [prev]: true }));
-            }}
-              style={{ background: 'rgba(99,102,241,0.1)', border: 'none', borderRight: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>◀</button>
-            <div id="item-tabs-scroll" style={{ display: 'flex', flex: 1, overflowX: 'auto', scrollBehavior: 'smooth', msOverflowStyle: 'none', scrollbarWidth: 'none' }}>
-              <button onClick={() => setSelectedItemFilter('all')}
-                style={{
-                  padding: '10px 18px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, flex: 1, minWidth: 'fit-content',
-                  background: selectedItemFilter === 'all' ? 'var(--primary)' : 'transparent',
-                  color: selectedItemFilter === 'all' ? '#fff' : 'var(--text-muted)',
-                  borderRight: '1px solid var(--border)',
-                }}>All Items</button>
+            <button type="button" onClick={() => { const el = document.getElementById('party-item-tabs'); if (el) el.scrollBy({ left: -200, behavior: 'smooth' }); }}
+              style={{ background: 'rgba(99,102,241,0.08)', border: 'none', borderRight: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>◀</button>
+            <div id="party-item-tabs" className="hide-scrollbar" style={{ display: 'flex', flex: 1, overflowX: 'auto', scrollBehavior: 'smooth' }}>
               {groupedParties.map((g, idx) => (
-                <button key={g.itemName} onClick={() => { setSelectedItemFilter(g.itemName); setExpandedItems(prev => ({ ...prev, [g.itemName]: true })); }}
+                <button key={g.itemName} onClick={() => {
+                  setSelectedItemFilter(g.itemName);
+                  setExpandedItems(prev => ({ ...prev, [g.itemName]: true }));
+                  const el = document.getElementById(`party-section-${g.itemName.replace(/\s+/g, '-')}`);
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }}
                   style={{
-                    padding: '10px 18px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, flex: 1, minWidth: 'fit-content',
+                    padding: '10px 20px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600,
+                    flex: '1 0 auto', textAlign: 'center',
                     background: selectedItemFilter === g.itemName ? 'var(--primary)' : 'transparent',
                     color: selectedItemFilter === g.itemName ? '#fff' : 'var(--text-muted)',
                     borderRight: idx < groupedParties.length - 1 ? '1px solid var(--border)' : 'none',
-                  }}>{g.itemName} ({g.parties.length})</button>
+                    transition: 'all 0.2s',
+                  }}>{g.itemName} ({uniqueCount(g.parties)})</button>
               ))}
             </div>
-            <button type="button" onClick={() => {
-              const allNames = ['all', ...groupedParties.map(g => g.itemName)];
-              const idx = allNames.indexOf(selectedItemFilter);
-              const next = idx < allNames.length - 1 ? allNames[idx + 1] : allNames[0];
-              setSelectedItemFilter(next);
-              if (next !== 'all') setExpandedItems(p => ({ ...p, [next]: true }));
-            }}
-              style={{ background: 'rgba(99,102,241,0.1)', border: 'none', borderLeft: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>▶</button>
+            <button type="button" onClick={() => { const el = document.getElementById('party-item-tabs'); if (el) el.scrollBy({ left: 200, behavior: 'smooth' }); }}
+              style={{ background: 'rgba(99,102,241,0.08)', border: 'none', borderLeft: '1px solid var(--border)', padding: '10px 12px', cursor: 'pointer', color: '#818cf8', flexShrink: 0, fontSize: 14, fontWeight: 700 }}>▶</button>
           </div>
 
           {cityParties.length === 0 ? (
@@ -455,25 +447,15 @@ export default function PartyManager() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* Two groups: Items without sub-items → Items with sub-items */}
+              {/* Two groups: Items → Items with Sub-Items, each with header then items */}
               {(() => {
-                const filtered = groupedParties.filter(g => selectedItemFilter === 'all' || g.itemName === selectedItemFilter);
-                const noSub = filtered.filter(g => !g.parties.some(p => p.subItemId));
-                const withSub = filtered.filter(g => g.parties.some(p => p.subItemId));
-                return (<>
-                  {noSub.length > 0 && selectedItemFilter === 'all' && (
-                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: '#6366f1' }}>Items ({noSub.length})</div>
-                  )}
-                  {withSub.length > 0 && noSub.length > 0 && selectedItemFilter === 'all' && (
-                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(168,85,247,0.06)', fontSize: 12, fontWeight: 700, color: '#a855f7', marginTop: noSub.length > 0 ? 8 : 0 }}>Items with Sub-Items ({withSub.length})</div>
-                  )}
-                </>);
-              })()}
-              {groupedParties.filter(g => selectedItemFilter === 'all' || g.itemName === selectedItemFilter)
-                .sort((a, b) => (a.parties.some(p => p.subItemId) ? 1 : 0) - (b.parties.some(p => p.subItemId) ? 1 : 0))
-                .map(group => {
+                const filtered = groupedParties;
+                const hasSubItems = (g) => { const it = items.find(i => i.name === g.itemName); return it && (it.subItems || []).filter(s => s.isActive !== false).length > 0; };
+                const noSub = filtered.filter(g => !hasSubItems(g));
+                const withSub = filtered.filter(g => hasSubItems(g));
+                const renderGroup = (list) => list.map(group => {
                 const isExpanded = !!expandedItems[group.itemName];
-                const currentTab = itemTab[group.itemName] || 'specific';
+                const currentTab = itemTab[group.itemName] || null;
                 const currentTypeTab = itemTypeTab[group.itemName] || 'RECEIVER';
 
                 const itemSortKey = perItemSort[group.itemName] || 'name-asc';
@@ -650,10 +632,11 @@ export default function PartyManager() {
                 });
 
                 return (
-                <div key={group.itemName}>
+                <div key={group.itemName} id={`party-section-${group.itemName.replace(/\s+/g, '-')}`}
+                  style={{ borderRadius: 12, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--bg-card)', marginBottom: 4 }}>
                   {/* Item Group Header — fold icon on RIGHT */}
                   <div onClick={() => setExpandedItems(prev => ({ ...prev, [group.itemName]: !prev[group.itemName] }))}
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isExpanded ? 10 : 0, paddingBottom: 6, borderBottom: '1px solid var(--border)', cursor: 'pointer', userSelect: 'none' }}>
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderBottom: isExpanded ? '1px solid var(--border)' : 'none', cursor: 'pointer', userSelect: 'none' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{
                         padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700,
@@ -662,96 +645,83 @@ export default function PartyManager() {
                       }}>
                         {group.itemName}
                       </span>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{group.parties.length} parties</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{uniqueCount(group.parties)} parties</span>
                     </div>
-                    <span style={{ fontSize: 18, color: 'var(--text-muted)', transition: 'transform 0.2s', transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)', display: 'inline-block' }}>&#9660;</span>
+                    <span style={{ fontSize: 14, color: 'var(--text-muted)', transition: 'transform 0.2s', transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)', display: 'inline-block' }}>&#9660;</span>
                   </div>
 
                   {/* Expanded content */}
                   {isExpanded && (
-                    <div style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      {/* Top bar: tabs + per-item sort */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                      {/* Specific / General tab toggle */}
-                      <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 320 }}>
-                        <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'specific' }))}
-                          style={tabButtonStyle(currentTab === 'specific')}>
-                          Specific Rates ({specificParties.length})
-                        </button>
-                        <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'general' }))}
-                          style={tabButtonStyle(currentTab === 'general')}>
-                          General Rates ({generalParties.length})
-                        </button>
-                      </div>
-                      {/* Per-item sort */}
-                      <select className="form-select" value={perItemSort[group.itemName] || 'name-asc'}
-                        onChange={e => setPerItemSort(prev => ({ ...prev, [group.itemName]: e.target.value }))}
-                        style={{ fontSize: 11, height: 32, width: 140, appearance: 'auto' }}>
-                        <option value="name-asc">A → Z</option>
-                        <option value="name-desc">Z → A</option>
-                        <option value="rent-high">Rent High</option>
-                        <option value="rent-low">Rent Low</option>
-                        <option value="labor-high">Labor High</option>
-                        <option value="tt-high">TT High</option>
-                      </select>
-                      </div>
-
-                      {/* Specific tab — with Receiver/Sender tabs */}
-                      {currentTab === 'specific' && (
-                        <>
-                          <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 240 }}>
-                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'RECEIVER' }))}
-                              style={tabButtonStyle(currentTypeTab === 'RECEIVER')}>
-                              Receiver
+                    <div style={{ padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {/* Dynamic Property Selection UI */}
+                      {!currentTab ? (
+                        /* Step 1: Show Specific / General options + sort */
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 8, flex: 1 }}>
+                            <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'specific' }))}
+                              style={{ ...tabButtonStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
+                              Specific ({uniqueCount(specificParties)})
                             </button>
-                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'SENDER' }))}
-                              style={tabButtonStyle(currentTypeTab === 'SENDER')}>
-                              Sender
+                            <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'general' }))}
+                              style={{ ...tabButtonStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
+                              General ({uniqueCount(generalParties)})
                             </button>
                           </div>
+                          <select className="form-select" value={perItemSort[group.itemName] || 'name-asc'}
+                            onChange={e => setPerItemSort(prev => ({ ...prev, [group.itemName]: e.target.value }))}
+                            style={{ fontSize: 11, height: 36, width: 130, appearance: 'auto', flexShrink: 0 }}>
+                            <option value="name-asc">A → Z</option>
+                            <option value="name-desc">Z → A</option>
+                            <option value="rent-high">Rent High</option>
+                            <option value="rent-low">Rent Low</option>
+                            <option value="labor-high">Labor High</option>
+                            <option value="tt-high">TT High</option>
+                          </select>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Step 2: Selected mode as chip + Receiver/Sender + sort */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 20, fontSize: 12, fontWeight: 700, background: currentTab === 'specific' ? 'rgba(99,102,241,0.2)' : 'rgba(168,85,247,0.2)', color: currentTab === 'specific' ? '#a5b4fc' : '#c084fc', border: `1px solid ${currentTab === 'specific' ? '#6366f1' : '#a855f7'}` }}>
+                                {currentTab === 'specific' ? 'Specific' : 'General'}
+                                <span onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: null }))} style={{ cursor: 'pointer', fontSize: 14, lineHeight: 1, opacity: 0.7 }}>×</span>
+                              </span>
+                              <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                                <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'RECEIVER' }))}
+                                  style={tabButtonStyle(currentTypeTab === 'RECEIVER')}>
+                                  Receiver
+                                </button>
+                                <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'SENDER' }))}
+                                  style={tabButtonStyle(currentTypeTab === 'SENDER')}>
+                                  Sender
+                                </button>
+                              </div>
+                            </div>
+                            <select className="form-select" value={perItemSort[group.itemName] || 'name-asc'}
+                              onChange={e => setPerItemSort(prev => ({ ...prev, [group.itemName]: e.target.value }))}
+                              style={{ fontSize: 11, height: 32, width: 130, appearance: 'auto', flexShrink: 0 }}>
+                              <option value="name-asc">A → Z</option>
+                              <option value="name-desc">Z → A</option>
+                              <option value="rent-high">Rent High</option>
+                              <option value="rent-low">Rent Low</option>
+                              <option value="labor-high">Labor High</option>
+                              <option value="tt-high">TT High</option>
+                            </select>
+                          </div>
+
+                          {/* Party list */}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                             {(() => {
-                              const grouped = currentTypeTab === 'RECEIVER' ? groupedSpecificReceivers : groupedSpecificSenders;
-                              if (grouped.length === 0) {
-                                return (
-                                  <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                                    No {currentTypeTab.toLowerCase()} parties with specific rates
-                                  </div>
-                                );
+                              if (currentTab === 'specific') {
+                                const grouped = currentTypeTab === 'RECEIVER' ? groupedSpecificReceivers : groupedSpecificSenders;
+                                if (grouped.length === 0) return <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No {currentTypeTab.toLowerCase()} parties with specific rates</div>;
+                                return grouped.map(({ main: p, siblings }) => renderPartyCard(p, false, siblings.length > 0 ? siblings : null));
+                              } else {
+                                const parties = currentTypeTab === 'RECEIVER' ? generalReceivers : generalSenders;
+                                if (parties.length === 0) return <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No {currentTypeTab.toLowerCase()} parties with general rates</div>;
+                                return parties.map(p => renderPartyCard(p, true));
                               }
-                              return grouped.map(({ main: p, siblings }) => {
-                                const hasSubItems = siblings.length > 0;
-                                return renderPartyCard(p, false, hasSubItems ? siblings : null);
-                              });
-                            })()}
-                          </div>
-                        </>
-                      )}
-
-                      {/* General tab — with Receiver/Sender tabs */}
-                      {currentTab === 'general' && (
-                        <>
-                          <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', maxWidth: 240 }}>
-                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'RECEIVER' }))}
-                              style={tabButtonStyle(currentTypeTab === 'RECEIVER')}>
-                              Receiver
-                            </button>
-                            <button onClick={() => setItemTypeTab(prev => ({ ...prev, [group.itemName]: 'SENDER' }))}
-                              style={tabButtonStyle(currentTypeTab === 'SENDER')}>
-                              Sender
-                            </button>
-                          </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {(() => {
-                              const parties = currentTypeTab === 'RECEIVER' ? generalReceivers : generalSenders;
-                              if (parties.length === 0) {
-                                return (
-                                  <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                                    No {currentTypeTab.toLowerCase()} parties with general rates
-                                  </div>
-                                );
-                              }
-                              return parties.map(p => renderPartyCard(p, true));
                             })()}
                           </div>
                         </>
@@ -760,7 +730,18 @@ export default function PartyManager() {
                   )}
                 </div>
                 );
-              })}
+              });
+                return (<>
+                  {noSub.length > 0 && (
+                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', fontSize: 12, fontWeight: 700, color: '#6366f1' }}>Items ({noSub.length})</div>
+                  )}
+                  {renderGroup(noSub)}
+                  {withSub.length > 0 && (
+                    <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(168,85,247,0.06)', fontSize: 12, fontWeight: 700, color: '#a855f7', marginTop: 8 }}>Items with Sub-Items ({withSub.length})</div>
+                  )}
+                  {renderGroup(withSub)}
+                </>);
+              })()}
             </div>
           )}
         </>
