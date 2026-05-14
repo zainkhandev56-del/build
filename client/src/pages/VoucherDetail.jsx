@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
-import { vouchersAPI, biltiesAPI, partiesAPI, ratesAPI } from '../services/api';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { vouchersAPI, biltiesAPI, ratesAPI } from '../services/api';
 import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
 import { CheckCircle, XCircle, Printer, Edit, Trash2, ArrowUpDown, X, Zap, Gift, Wallet, ChevronUp, ChevronDown } from 'lucide-react';
@@ -25,7 +25,6 @@ export default function VoucherDetail({ isAdmin }) {
 
   // Party detail modal
   const [partyDetail, setPartyDetail] = useState(null);
-  const [allParties, setAllParties] = useState([]);
   const [detailModal, setDetailModal] = useState(null); // {title, field, color}
 
   // Refs for Tab/Enter navigation
@@ -49,14 +48,8 @@ export default function VoucherDetail({ isAdmin }) {
     setLoading(true);
     setVoucher(null);
     loadVoucher(ac.signal);
-    partiesAPI.list({ paginate: false }).then(res => { if (!ac.signal.aborted) setAllParties(res.data?.data || []); });
     return () => ac.abort();
   }, [id]);
-
-  // Operator can only see OPEN vouchers — redirect via render (not useEffect)
-  if (!loading && voucher && !isAdmin && voucher.status !== 'OPEN') {
-    return <Navigate to="/vouchers" replace />;
-  }
 
   async function handleDetach() {
     if (!detachTarget) return;
@@ -110,9 +103,7 @@ export default function VoucherDetail({ isAdmin }) {
   }
 
   function handlePrint() {
-    const token = localStorage.getItem('tms_token');
-    if (!token) return toast.error('You must be logged in to print.');
-    window.open(`http://localhost:3001/api/print/voucher/${voucher.id}?token=${token}`, '_blank');
+    window.open(`http://localhost:3001/api/print/voucher/${voucher.id}`, '_blank');
   }
 
   function handleFieldKeyDown(e, nextRef) {
@@ -140,8 +131,15 @@ export default function VoucherDetail({ isAdmin }) {
   }
 
   // ALL hooks must be before conditional returns
-  const bilties = (voucher?.bilties || []).filter(b => b.status !== 'CANCELLED');
+  const bilties = useMemo(() => (voucher?.bilties || []).filter(b => b.status !== 'CANCELLED'), [voucher?.bilties]);
   const isOpen = voucher?.status === 'OPEN';
+
+  // Build party map from bilty data (no need to load all parties)
+  const allParties = useMemo(() => {
+    const map = {};
+    bilties.forEach(b => { if (b.party) map[b.party.id] = b.party; });
+    return Object.values(map);
+  }, [bilties]);
 
   // Sort bilties
   const sortedBilties = useMemo(() => {
@@ -398,16 +396,38 @@ export default function VoucherDetail({ isAdmin }) {
             </div>
           </div>
 
-          {/* Right — final result */}
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '16px', borderRadius: 12, background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.15)' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>= Remaining</div>
-            <div style={{ fontSize: 36, fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>
-              ₨ {liveNetAmount.toLocaleString()}
+          {/* Right — step-by-step breakdown */}
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '20px 24px', borderRadius: 12, background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.15)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: '1px solid var(--border)', marginBottom: 10 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Total Net</span>
+              <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>₨ {breakdown.unpaidGross.toLocaleString()}</span>
+            </div>
+            {breakdown.delivery > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0' }}>
+                <span style={{ fontSize: 13, color: '#ef4444' }}>− Delivery</span>
+                <span style={{ fontSize: 14, fontWeight: 700, color: '#ef4444' }}>₨ {breakdown.delivery.toLocaleString()}</span>
+              </div>
+            )}
+            {breakdown.laborTip > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0' }}>
+                <span style={{ fontSize: 13, color: '#ef4444' }}>− Labor Tip</span>
+                <span style={{ fontSize: 14, fontWeight: 700, color: '#ef4444' }}>₨ {breakdown.laborTip.toLocaleString()}</span>
+              </div>
+            )}
+            {breakdown.vehicleRent > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0' }}>
+                <span style={{ fontSize: 13, color: '#ef4444' }}>− Given Rent</span>
+                <span style={{ fontSize: 14, fontWeight: 700, color: '#ef4444' }}>₨ {breakdown.vehicleRent.toLocaleString()}</span>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTop: '2px solid var(--border)', marginTop: 8 }}>
+              <span style={{ fontSize: 14, fontWeight: 700 }}>= Remaining</span>
+              <span style={{ fontSize: 28, fontWeight: 800, color: 'var(--primary)' }}>₨ {liveNetAmount.toLocaleString()}</span>
             </div>
             {computedTotals.paidTotal > 0 && (
-              <div style={{ marginTop: 12, padding: '8px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.15)', textAlign: 'center' }}>
-                <div style={{ fontSize: 10, color: '#4ade80' }}>Total Paid Net</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidTotal.toLocaleString()}</div>
+              <div style={{ marginTop: 12, padding: '8px 16px', borderRadius: 8, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 11, color: '#4ade80' }}>Paid Net</span>
+                <span style={{ fontSize: 16, fontWeight: 700, color: '#22c55e' }}>₨ {computedTotals.paidTotal.toLocaleString()}</span>
               </div>
             )}
           </div>

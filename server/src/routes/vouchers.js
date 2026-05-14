@@ -125,17 +125,10 @@ router.get('/grouped-by-vehicle', async (req, res) => {
 // NOTE: Must be BEFORE /:id routes
 router.put('/close-day', async (req, res) => {
   try {
-    const today = new Date();
-    const dayStart = new Date(today);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(today);
-    dayEnd.setHours(23, 59, 59, 999);
-
     const result = await prisma.voucher.updateMany({
       where: {
         status: 'CLOSED',
         dayClosedAt: null,
-        voucherDate: { gte: dayStart, lte: dayEnd },
       },
       data: { dayClosedAt: new Date() },
     });

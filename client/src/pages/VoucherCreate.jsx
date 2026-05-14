@@ -143,13 +143,13 @@ export default function VoucherCreate() {
 
         let calcRent, calcLabor;
         if (matchItem.chargeBy === 'WEIGHT') {
-          calcRent = Math.round((qty / 40) * rentRate);
-          calcLabor = Math.round((qty / 40) * laborRate);
+          calcRent = Math.round(((qty / 40) * rentRate) / 10) * 10;
+          calcLabor = Math.round(((qty / 40) * laborRate) / 10) * 10;
         } else {
-          calcRent = Math.round(qty * rentRate);
-          calcLabor = Math.round(qty * laborRate);
+          calcRent = Math.round((qty * rentRate) / 10) * 10;
+          calcLabor = Math.round((qty * laborRate) / 10) * 10;
         }
-        const updates = { rent: Math.round(calcRent), labor: Math.round(calcLabor) };
+        const updates = { rent: calcRent, labor: calcLabor };
         if (res.data.biltyCharges > 0) updates.biltyCharges = res.data.biltyCharges;
         if (res.data.tt > 0) updates.tt = res.data.tt;
         setBiltyForm(prev => ({ ...prev, ...updates }));
@@ -205,15 +205,15 @@ export default function VoucherCreate() {
       let totalRent = 0, totalLabor = 0, totalQty = 0;
       const newRates = {};
       results.forEach(r => {
-        const rent = Math.round(r.qty * r.rentRate);
-        const labor = Math.round(r.qty * r.laborRate);
+        const rent = Math.round((r.qty * r.rentRate) / 10) * 10;
+        const labor = Math.round((r.qty * r.laborRate) / 10) * 10;
         totalRent += rent;
         totalLabor += labor;
         totalQty += r.qty;
         newRates[r.subItemId] = { rent, labor, rentRate: r.rentRate, laborRate: r.laborRate };
       });
       setSubItemRates(newRates);
-      const updates = { quantity: totalQty, rent: Math.round(totalRent), labor: Math.round(totalLabor) };
+      const updates = { quantity: totalQty, rent: Math.round(totalRent / 10) * 10, labor: Math.round(totalLabor / 10) * 10 };
       // Auto-fill biltyCharges/TT from first result that has them
       const firstWithCharges = results.find(r => r.biltyCharges > 0);
       const firstWithTT = results.find(r => r.tt > 0);
@@ -808,9 +808,9 @@ export default function VoucherCreate() {
           </div>
 
           <div className="form-actions">
-            <a href={`/voucher/${session.id}`} className="btn-primary" style={{ padding: '12px 24px', fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none', pointerEvents: sortedBilties.length === 0 ? 'none' : 'auto', opacity: sortedBilties.length === 0 ? 0.5 : 1 }}>
+            <button className="btn-primary" onClick={() => navigate(`/voucher/${session.id}`)} disabled={sortedBilties.length === 0} style={{ padding: '12px 24px', fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 8, opacity: sortedBilties.length === 0 ? 0.5 : 1 }}>
               See Voucher <ArrowRight size={18} />
-            </a>
+            </button>
           </div>
         </>
       )}

@@ -14,8 +14,7 @@ export default function VoucherProceed() {
   async function loadData() {
     setLoading(true);
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const res = await vouchersAPI.list({ status: 'CLOSED', dayCloseStatus: 'pending', dateFrom: today, dateTo: today, limit: 100 });
+      const res = await vouchersAPI.list({ status: 'CLOSED', dayCloseStatus: 'pending', limit: 100 });
       setVouchers(res.data.data || []);
     } catch { toast.error('Failed to load vouchers'); }
     finally { setLoading(false); }
@@ -110,7 +109,6 @@ export default function VoucherProceed() {
               {/* Summary — removed total rent & total vehicle rent, added delivery */}
               <div style={{ padding: '10px 18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8 }}>
                 {[
-                  { label: 'Total Rent', value: g.totalRent, color: '#a5b4fc' },
                   { label: 'Rent Given', value: g.totalVehicleRent, color: '#f87171' },
                   { label: 'Labor', value: g.totalLabor },
                   { label: 'Advance', value: g.totalAdvance, color: '#22c55e' },
@@ -124,26 +122,36 @@ export default function VoucherProceed() {
 
               {/* Vouchers */}
               <div style={{ padding: '0 18px 14px' }}>
-                {g.vouchers.map(v => (
-                  <div key={v.id} style={{ padding: '8px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontWeight: 600 }}>#{v.id}</span>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{v.city?.name}</span>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(v.bilties || []).length} bilties</span>
-                      {(v.deliveryCharges || 0) > 0 && (
-                        <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: 'rgba(245,158,11,0.1)', color: '#f59e0b', fontWeight: 600 }}>
-                          Del: ₨{v.deliveryCharges}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--primary)' }}>₨ {(v.grandTotal || 0).toLocaleString()}</span>
-                      <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Eye size={13} /> View
-                      </Link>
+                {g.vouchers.map(v => {
+                  const totalNet = (v.totalRent||0) + (v.totalLabor||0) + (v.totalBiltyCharges||0) + (v.totalTt||0) + (v.totalAdvance||0);
+                  const del = v.deliveryCharges || 0;
+                  const lt = v.laborTip || 0;
+                  const gr = v.vehicleRent || 0;
+                  return (
+                  <div key={v.id} style={{ padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontWeight: 600 }}>#{v.id}</span>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{v.city?.name}</span>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(v.bilties || []).length} bilties</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, fontWeight: 600, flexWrap: 'wrap' }}>
+                          <span style={{ color: '#a5b4fc' }}>Net: ₨{totalNet.toLocaleString()}</span>
+                          {del > 0 && <span style={{ color: '#ef4444' }}>− Del: {del.toLocaleString()}</span>}
+                          {lt > 0 && <span style={{ color: '#ef4444' }}>− Tip: {lt.toLocaleString()}</span>}
+                          {gr > 0 && <span style={{ color: '#ef4444' }}>− Given Rent: {gr.toLocaleString()}</span>}
+                          <span style={{ color: 'var(--text-muted)' }}>=</span>
+                        </div>
+                        <span style={{ fontWeight: 700, color: 'var(--primary)', fontSize: 15 }}>₨ {(v.grandTotal || 0).toLocaleString()}</span>
+                        <Link to={`/voucher/${v.id}`} className="btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Eye size={13} /> View
+                        </Link>
+                      </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
                 {/* Totals bar */}
                 <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 8, background: 'rgba(99,102,241,0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontWeight: 700 }}>Total: {g.biltyCount} bilties</span>

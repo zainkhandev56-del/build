@@ -318,8 +318,8 @@ export default function AdminRates() {
     return groups;
   }
 
-  // Show all entries always (no filtering by selected tab)
-  const displayedEntries = allGroupEntries;
+  // Filter by selected item tab
+  const displayedEntries = selectedRateItem ? allGroupEntries.filter(([itemId]) => itemId === selectedRateItem) : allGroupEntries;
 
   // Render a party card (same style as Parties section)
   function renderPartyRow(pr, bgGradient, borderColor, avatarBg, avatarColor, badgeBg, badgeColor, badgeText, subChips) {
@@ -476,10 +476,6 @@ export default function AdminRates() {
                   {items.map(i => <option key={i.id} value={i.id}>{i.name} {(i.subItems || []).filter(s => s.isActive).length > 0 ? `(${(i.subItems || []).filter(s => s.isActive).length} sub)` : ''}</option>)}
                 </select>
               </div>
-              <div className="form-group" style={{ width: 140, flexShrink: 0 }}>
-                <label className="form-label">Bilty Charges</label>
-                <input className="form-input" type="number" step="1" min="0" value={form.biltyCharges} onChange={e => setForm({ ...form, biltyCharges: e.target.value })} placeholder="0" />
-              </div>
             </div>
             {availableSubItems.length === 0 && (
               <div style={{ display: 'flex', gap: 12 }}>
@@ -519,8 +515,12 @@ export default function AdminRates() {
               </div>
             )}
 
-            {/* TT row */}
+            {/* Bilty Charges + TT row */}
             <div className="form-row" style={{ marginTop: 12 }}>
+              <div className="form-group">
+                <label className="form-label">Bilty Charges</label>
+                <input className="form-input" type="number" step="1" min="0" value={form.biltyCharges} onChange={e => setForm({ ...form, biltyCharges: e.target.value })} placeholder="0" />
+              </div>
               <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
                 <button type="button" onClick={() => setForm({ ...form, ttEnabled: !form.ttEnabled, tt: form.ttEnabled ? '' : form.tt })}
                   style={{
@@ -571,7 +571,7 @@ export default function AdminRates() {
               </div>
             </div>
           </div>
-          {/* Horizontal Item Tabs — smooth scrolling bar */}
+          {/* Horizontal Item Tabs — smooth scrolling bar with filter */}
           {allGroupEntries.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 16, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
               <button type="button" onClick={() => { const el = document.getElementById('rate-item-tabs'); if (el) el.scrollBy({ left: -200, behavior: 'smooth' }); }}
@@ -581,10 +581,15 @@ export default function AdminRates() {
                   const partyCount = uniquePartyCount([...group.receiverParties, ...group.senderParties]);
                   return (
                     <button key={itemId} onClick={() => {
-                      setSelectedRateItem(itemId);
-                      setExpandedRateItems(prev => ({ ...prev, [itemId]: true }));
-                      const el = document.getElementById(`rate-section-${itemId}`);
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      const newFilter = selectedRateItem === itemId ? null : itemId;
+                      setSelectedRateItem(newFilter);
+                      if (newFilter) {
+                        setExpandedRateItems(prev => ({ ...prev, [itemId]: true }));
+                        setTimeout(() => {
+                          const el = document.getElementById(`rate-section-${itemId}`);
+                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }, 50);
+                      }
                     }}
                       style={{
                         padding: '10px 20px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600,
@@ -618,6 +623,7 @@ export default function AdminRates() {
               {displayedEntries.filter(([, g]) => (g.subItemRates || []).length === 0).map(([itemId, group]) => (
                 <div key={itemId} id={`rate-section-${itemId}`}
                   onMouseEnter={() => setExpandedRateItems(prev => ({ ...prev, [itemId]: true }))}
+                  onMouseLeave={() => setExpandedRateItems(prev => ({ ...prev, [itemId]: false }))}
                   style={{ borderRadius: 12, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--bg-card)', transition: 'all 0.2s ease' }}>
                   {/* Item Header — name + general rate + fold icon on RIGHT */}
                   <div
@@ -691,18 +697,12 @@ export default function AdminRates() {
                       {(group.receiverParties.length > 0 || group.senderParties.length > 0) && (
                         <div style={{ padding: '10px 18px' }}>
                           {!rateViewMode[itemId] ? (
-                            /* Step 1: Show Specific / General options + sort */
+                            /* Step 1: Show only Specific Rates button full width + sort */
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              <div style={{ display: 'flex', gap: 8, flex: 1 }}>
-                                <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'specific' }))}
-                                  style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
-                                  Specific Rates ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => p.rentRate > 0 || p.laborRate > 0))})
-                                </button>
-                                <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'general' }))}
-                                  style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
-                                  General Rates ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => !p.rentRate && !p.laborRate))})
-                                </button>
-                              </div>
+                              <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'specific' }))}
+                                style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
+                                Specific Rates ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => p.rentRate > 0 || p.laborRate > 0))})
+                              </button>
                               <select className="form-select" value={itemSortBy[itemId] || 'name-asc'}
                                 onChange={e => setItemSortBy(prev => ({ ...prev, [itemId]: e.target.value }))}
                                 style={{ fontSize: 11, height: 36, width: 130, appearance: 'auto', flexShrink: 0 }}>
@@ -772,8 +772,10 @@ export default function AdminRates() {
               )}
               {displayedEntries.filter(([, g]) => (g.subItemRates || []).length > 0).map(([itemId, group]) => (
                 <div key={itemId + '-sub'} id={`rate-section-${itemId}`}
+                  onMouseEnter={() => setExpandedRateItems(prev => ({ ...prev, [itemId]: true }))}
+                  onMouseLeave={() => setExpandedRateItems(prev => ({ ...prev, [itemId]: false }))}
                   style={{ borderRadius: 12, border: '1px solid rgba(168,85,247,0.2)', overflow: 'hidden', background: 'var(--bg-card)', transition: 'all 0.2s ease' }}>
-                  {/* Item Header — click only (no hover for sub-item items) */}
+                  {/* Item Header — hover to expand */}
                   <div
                     onClick={() => { setExpandedRateItems(prev => ({ ...prev, [itemId]: !prev[itemId] })); if (expandedRateItems[itemId]) setRateViewMode(prev => ({ ...prev, [itemId]: null })); }}
                     style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderBottom: (expandedRateItems[itemId]) ? '1px solid var(--border)' : 'none', cursor: 'pointer', userSelect: 'none' }}>
@@ -841,21 +843,15 @@ export default function AdminRates() {
                         </div>
                       )}
 
-                      {/* Section 2: Property Selection — Specific / General → Tag → Sender/Receiver */}
+                      {/* Section 2: Property Selection — Specific only → Tag → Sender/Receiver */}
                       {(group.receiverParties.length > 0 || group.senderParties.length > 0) && (
                         <div style={{ padding: '10px 18px' }}>
                           {!rateViewMode[itemId] ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              <div style={{ display: 'flex', gap: 8, flex: 1 }}>
-                                <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'specific' }))}
-                                  style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
-                                  Specific ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => p.rentRate > 0 || p.laborRate > 0))})
-                                </button>
-                                <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'general' }))}
-                                  style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
-                                  General ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => !p.rentRate && !p.laborRate))})
-                                </button>
-                              </div>
+                              <button onClick={() => setRateViewMode(prev => ({ ...prev, [itemId]: 'specific' }))}
+                                style={{ ...tabStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
+                                Specific Rates ({uniquePartyCount([...group.receiverParties, ...group.senderParties].filter(p => p.rentRate > 0 || p.laborRate > 0))})
+                              </button>
                               <select className="form-select" value={itemSortBy[itemId] || 'name-asc'}
                                 onChange={e => setItemSortBy(prev => ({ ...prev, [itemId]: e.target.value }))}
                                 style={{ fontSize: 11, height: 36, width: 130, appearance: 'auto', flexShrink: 0 }}>

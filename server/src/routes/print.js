@@ -4,20 +4,8 @@ const puppeteer = require('puppeteer');
 const { authMiddleware } = require('../middleware/auth');
 
 
-// GET /api/print/voucher/:id — Generate Voucher PDF
-// Allow token down from query param so we can open nicely in a new tab
-router.get('/voucher/:id', async (req, res, next) => {
-  // Manual inline auth check to support query param token
-  const token = (req.headers.authorization?.split(' ')[1]) || req.query.token;
-  if (!token) return res.status(401).json({ error: 'Unauthorized.' });
-  try {
-    const jwt = require('jsonwebtoken');
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'local-offline-secret-key-tms');
-    next();
-  } catch (err) {
-    return res.status(403).json({ error: 'Invalid token.' });
-  }
-}, async (req, res) => {
+// GET /api/print/voucher/:id — Generate Voucher PDF (no auth — read-only)
+router.get('/voucher/:id', async (req, res) => {
   try {
     const voucherId = parseInt(req.params.id);
 
@@ -55,17 +43,25 @@ router.get('/voucher/:id', async (req, res, next) => {
         <td style="text-align:right">${charges.toLocaleString()}</td>
         <td style="text-align:right">${advance.toLocaleString()}</td>
         <td style="text-align:right">${labor.toLocaleString()}</td>
-        <td style="text-align:right;font-weight:600">${net.toLocaleString()}</td>
+        <td style="text-align:right;font-weight:700">${b.isPaid ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">PAID</div>' : ''}${b.isFree ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">FREE</div>' : ''}${net.toLocaleString()}</td>
       </tr>`;
     }).join('');
 
-    const totalNet = voucher.bilties.reduce((sum, b) => {
-      return sum + (parseFloat(b.rent)||0) + (parseFloat(b.labor)||0) + (parseFloat(b.biltyCharges)||0) + (parseFloat(b.advance)||0);
-    }, 0);
+    const totals = voucher.bilties.reduce((acc, b) => ({
+      rent: acc.rent + (parseFloat(b.rent)||0),
+      bb: acc.bb + (parseFloat(b.biltyCharges)||0),
+      advance: acc.advance + (parseFloat(b.advance)||0),
+      labor: acc.labor + (parseFloat(b.labor)||0),
+    }), { rent: 0, bb: 0, advance: 0, labor: 0 });
+    const totalNet = totals.rent + totals.bb + totals.advance + totals.labor;
     const deliveryCharges = parseFloat(voucher.deliveryCharges) || 0;
+    const laborTip = parseFloat(voucher.laborTip) || 0;
     const vehicleRent = parseFloat(voucher.vehicleRent) || 0;
-    const grandAmount = totalNet - deliveryCharges - vehicleRent;
+    const grandAmount = totalNet - deliveryCharges - laborTip - vehicleRent;
     const vDate = new Date(voucher.voucherDate).toLocaleDateString();
+
+    // Truck SVG icon
+    const truckSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`;
 
     const htmlContent = `
       <!DOCTYPE html>
@@ -75,45 +71,83 @@ router.get('/voucher/:id', async (req, res, next) => {
         <title>Voucher #${voucher.id}</title>
         <style>
           *{margin:0;padding:0;box-sizing:border-box}
-          body{font-family:'Arial',sans-serif;padding:10px;color:#222;font-size:11px;line-height:1.4}
-          .header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}
-          .logo-area{display:flex;align-items:center;gap:8px}
-          .logo-area img{height:40px}
-          .company-name{font-size:14px;font-weight:700}
-          .voucher-label{font-size:16px;font-weight:700;letter-spacing:1px}
-          .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-bottom:10px;font-size:11px}
-          .info-grid div{padding:3px 8px;background:#f5f5f5;border:1px solid #ddd}
-          .info-grid strong{margin-right:4px}
-          table{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:11px}
-          th{background:#222;color:#fff;padding:5px 4px;text-transform:uppercase;font-size:10px;font-weight:600;text-align:left;white-space:nowrap}
-          td{border-bottom:1px solid #ccc;padding:4px;word-wrap:break-word}
-          tr:nth-child(even){background:#f9f9f9}
-          .totals-row td{font-weight:700;background:#eee;border-top:2px solid #000;padding:5px 4px}
-          .grand-section{margin:10px 0;text-align:center}
-          .grand-breakdown{font-size:11px;color:#555;margin-bottom:6px}
-          .grand-total{display:inline-block;padding:8px 30px;background:#222;color:#fff;font-size:18px;font-weight:700;letter-spacing:1px}
-          .signature-box{display:flex;justify-content:space-between;margin-top:30px}
-          .sig-line{width:200px;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:10px;color:#555}
+          body{font-family:'Arial',sans-serif;padding:20px 24px;color:#222;font-size:12px;line-height:1.5}
+
+          /* Header */
+          .header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #222;padding-bottom:10px;margin-bottom:16px}
+          .logo-area{display:flex;align-items:center;gap:10px}
+          .company-name{font-size:18px;font-weight:800;letter-spacing:0.5px}
+          .voucher-label{font-size:18px;font-weight:800;letter-spacing:1px;color:#222}
+
+          /* Voucher Number */
+          .voucher-number{text-align:center;margin-bottom:14px;padding:10px 0;border-bottom:2px solid #eee}
+          .voucher-number .label{font-size:10px;font-weight:700;text-transform:uppercase;color:#666;letter-spacing:0.8px}
+          .voucher-number .value{font-size:22px;font-weight:800;color:#111}
+
+          /* Info Cards */
+          .info-section{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:16px}
+          .info-card{padding:10px 16px;background:#f5f5f5;border:1px solid #ddd;border-radius:8px}
+          .info-label{font-size:10px;font-weight:700;text-transform:uppercase;color:#666;letter-spacing:0.8px;margin-bottom:2px}
+          .info-value{font-size:14px;font-weight:600;color:#111}
+
+          /* Table */
+          table{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:11px}
+          th{background:#333;color:#fff;padding:7px 6px;text-transform:uppercase;font-size:10px;font-weight:700;text-align:left;white-space:nowrap;letter-spacing:0.5px}
+          td{border-bottom:1px solid #ddd;padding:6px;vertical-align:middle}
+          tr:nth-child(even){background:#f7f7f7}
+          .totals-row td{font-weight:700;background:#eee;border-top:2px solid #333;padding:7px 6px;font-size:12px}
+
+          /* Grand Total */
+          .grand-section{margin:16px 0;padding:14px 20px;border:2px solid #222;border-radius:6px}
+          .grand-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:13px}
+          .grand-row.deduction{color:#777}
+          .grand-row.deduction .val{color:#c00}
+          .grand-row.total{border-top:2px solid #222;margin-top:6px;padding-top:10px}
+          .grand-row.total .label{font-size:16px;font-weight:800}
+          .grand-row.total .val{font-size:20px;font-weight:800;color:#222}
+
+          /* Signatures */
+          .signature-box{display:flex;justify-content:space-between;margin-top:40px}
+          .sig-line{width:180px;border-top:1px solid #555;text-align:center;padding-top:6px;font-size:10px;color:#666;font-weight:600}
         </style>
       </head>
       <body>
-        <!-- Header: Company left, Voucher right -->
+        <!-- Header -->
         <div class="header">
           <div class="logo-area">
+            ${truckSvg}
             <div class="company-name">New Nolakha Goods Transport.Co</div>
           </div>
           <div class="voucher-label">Vehicle Voucher</div>
         </div>
 
-        <!-- Info: 2x2 grid -->
-        <div class="info-grid">
-          <div><strong>Vehicle:</strong> ${voucher.vehicleNumber}</div>
-          <div><strong>City:</strong> ${voucher.city?.name || ''}</div>
-          <div><strong>Driver:</strong> ${voucher.driverName || 'N/A'}</div>
-          <div><strong>Date:</strong> ${vDate} &nbsp;&nbsp; <strong>Voucher#:</strong> ${voucher.id}</div>
+        <!-- Voucher Number — centered on top -->
+        <div class="voucher-number">
+          <div class="label">Voucher Number</div>
+          <div class="value">#${voucher.id}</div>
         </div>
 
-        <!-- Table: Sr, Bilty#, Party, Qty, Item, Wt, Rent, BB, Advance, Labor, Net -->
+        <!-- Info Cards — 4 rounded boxes -->
+        <div class="info-section">
+          <div class="info-card">
+            <div class="info-label">Date</div>
+            <div class="info-value">${vDate}</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">City</div>
+            <div class="info-value">${voucher.city?.name || ''}</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">Vehicle</div>
+            <div class="info-value">${voucher.vehicleNumber}</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">Driver</div>
+            <div class="info-value">${voucher.driverName || 'N/A'}</div>
+          </div>
+        </div>
+
+        <!-- Table: SR, BILTY#, PARTY, QTY, ITEM, WT, RENT, BB, ADVANCE, LABOR, NET -->
         <table>
           <thead>
             <tr>
@@ -133,8 +167,11 @@ router.get('/voucher/:id', async (req, res, next) => {
           <tbody>
             ${biltyRows}
             <tr class="totals-row">
-              <td colspan="6" style="text-align:right">PAGE TOTALS &rarr;</td>
-              <td></td><td></td><td></td><td></td>
+              <td colspan="6" style="text-align:right">TOTALS &rarr;</td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td style="text-align:right">${totals.labor.toLocaleString()}</td>
               <td style="text-align:right">${totalNet.toLocaleString()}</td>
             </tr>
           </tbody>
@@ -142,12 +179,26 @@ router.get('/voucher/:id', async (req, res, next) => {
 
         <!-- Grand Total with breakdown -->
         <div class="grand-section">
-          <div class="grand-breakdown">
-            Net Total: Rs. ${totalNet.toLocaleString()}
-            &nbsp; − &nbsp; Delivery: Rs. ${deliveryCharges.toLocaleString()}
-            &nbsp; − &nbsp; Vehicle Rent: Rs. ${vehicleRent.toLocaleString()}
+          <div class="grand-row">
+            <span class="label">Total Net</span>
+            <span class="val" style="font-weight:700">Rs. ${totalNet.toLocaleString()}</span>
           </div>
-          <div class="grand-total">GRAND TOTAL &rarr; Rs. ${grandAmount.toLocaleString()}</div>
+          <div class="grand-row deduction">
+            <span class="label">− Delivery Charges</span>
+            <span class="val">Rs. ${deliveryCharges.toLocaleString()}</span>
+          </div>
+          <div class="grand-row deduction">
+            <span class="label">− Labor Tip</span>
+            <span class="val">Rs. ${laborTip.toLocaleString()}</span>
+          </div>
+          <div class="grand-row deduction">
+            <span class="label">− Given Rent (Vehicle)</span>
+            <span class="val">Rs. ${vehicleRent.toLocaleString()}</span>
+          </div>
+          <div class="grand-row total">
+            <span class="label">GRAND TOTAL</span>
+            <span class="val">Rs. ${grandAmount.toLocaleString()}</span>
+          </div>
         </div>
 
         <!-- Signatures -->

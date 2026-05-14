@@ -421,10 +421,15 @@ export default function PartyManager() {
             <div id="party-item-tabs" className="hide-scrollbar" style={{ display: 'flex', flex: 1, overflowX: 'auto', scrollBehavior: 'smooth' }}>
               {groupedParties.map((g, idx) => (
                 <button key={g.itemName} onClick={() => {
-                  setSelectedItemFilter(g.itemName);
-                  setExpandedItems(prev => ({ ...prev, [g.itemName]: true }));
-                  const el = document.getElementById(`party-section-${g.itemName.replace(/\s+/g, '-')}`);
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  const newFilter = selectedItemFilter === g.itemName ? null : g.itemName;
+                  setSelectedItemFilter(newFilter);
+                  if (newFilter) {
+                    setExpandedItems(prev => ({ ...prev, [g.itemName]: true }));
+                    setTimeout(() => {
+                      const el = document.getElementById(`party-section-${g.itemName.replace(/\s+/g, '-')}`);
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }, 50);
+                  }
                 }}
                   style={{
                     padding: '10px 20px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600,
@@ -449,7 +454,7 @@ export default function PartyManager() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Two groups: Items → Items with Sub-Items, each with header then items */}
               {(() => {
-                const filtered = groupedParties;
+                const filtered = selectedItemFilter ? groupedParties.filter(g => g.itemName === selectedItemFilter) : groupedParties;
                 const hasSubItems = (g) => { const it = items.find(i => i.name === g.itemName); return it && (it.subItems || []).filter(s => s.isActive !== false).length > 0; };
                 const noSub = filtered.filter(g => !hasSubItems(g));
                 const withSub = filtered.filter(g => hasSubItems(g));
@@ -633,16 +638,14 @@ export default function PartyManager() {
 
                 return (
                 <div key={group.itemName} id={`party-section-${group.itemName.replace(/\s+/g, '-')}`}
-                  style={{ borderRadius: 12, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--bg-card)', marginBottom: 4 }}>
+                  onMouseEnter={() => { setExpandedItems(prev => ({ ...prev, [group.itemName]: true })); }}
+                  onMouseLeave={() => { setExpandedItems(prev => ({ ...prev, [group.itemName]: false })); }}
+                  style={{ borderRadius: 12, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--bg-card)', marginBottom: 4, transition: 'all 0.2s ease' }}>
                   {/* Item Group Header — fold icon on RIGHT */}
                   <div onClick={() => setExpandedItems(prev => ({ ...prev, [group.itemName]: !prev[group.itemName] }))}
                     style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderBottom: isExpanded ? '1px solid var(--border)' : 'none', cursor: 'pointer', userSelect: 'none' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{
-                        padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700,
-                        background: group.isGeneral ? 'rgba(156,163,175,0.12)' : 'rgba(99,102,241,0.12)',
-                        color: group.isGeneral ? '#9ca3af' : '#6366f1',
-                      }}>
+                      <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
                         {group.itemName}
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{uniqueCount(group.parties)} parties</span>
@@ -658,11 +661,13 @@ export default function PartyManager() {
                         /* Step 1: Show Specific / General options + sort */
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                           <div style={{ display: 'flex', gap: 8, flex: 1 }}>
-                            <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'specific' }))}
+                            <button
+                              onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'specific' }))}
                               style={{ ...tabButtonStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
                               Specific ({uniqueCount(specificParties)})
                             </button>
-                            <button onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'general' }))}
+                            <button
+                              onClick={() => setItemTab(prev => ({ ...prev, [group.itemName]: 'general' }))}
                               style={{ ...tabButtonStyle(false), flex: 1, padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border)', fontWeight: 700, fontSize: 13 }}>
                               General ({uniqueCount(generalParties)})
                             </button>

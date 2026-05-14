@@ -132,8 +132,8 @@ router.post('/', async (req, res) => {
       const rate = await lookupRate(parseInt(cityId), parseInt(itemId), parseInt(partyId));
       // Weight-based: weight / 40 * rate. Quantity-based: qty * rate
       const chargeQty = item.chargeBy === 'WEIGHT' ? (qty / 40) : qty;
-      if (finalRent === null) finalRent = Math.round(chargeQty * parseInt(rate.rentRate || 0));
-      if (finalLabor === null) finalLabor = Math.round(chargeQty * parseInt(rate.laborRate || 0));
+      if (finalRent === null) finalRent = Math.round((chargeQty * parseInt(rate.rentRate || 0)) / 10) * 10;
+      if (finalLabor === null) finalLabor = Math.round((chargeQty * parseInt(rate.laborRate || 0)) / 10) * 10;
     }
 
     const bilty = await prisma.bilty.create({
