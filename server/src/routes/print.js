@@ -30,13 +30,15 @@ router.get('/voucher/:id', async (req, res) => {
       const charges = parseFloat(b.biltyCharges) || 0;
       const advance = parseFloat(b.advance) || 0;
       const net = rent + charges + advance + labor;
-      const wt = parseFloat(b.weightQty) > 0 ? b.weightQty : '—';
+      const isWeight = b.item?.chargeBy === 'WEIGHT';
+      const qty = isWeight ? (parseFloat(b.weightQty) > 0 ? b.weightQty : '—') : b.quantity;
+      const wt = isWeight ? b.quantity : (parseFloat(b.weightQty) > 0 ? b.weightQty : '—');
       return `
       <tr>
         <td style="text-align:center">${i + 1}</td>
         <td style="font-weight:600">${b.biltyNumber}</td>
         <td>${b.party?.name || ''}</td>
-        <td style="text-align:center">${b.quantity}</td>
+        <td style="text-align:center">${qty}</td>
         <td>${b.item?.name || ''}</td>
         <td style="text-align:center">${wt}</td>
         <td style="text-align:right">${rent.toLocaleString()}</td>
@@ -183,18 +185,9 @@ router.get('/voucher/:id', async (req, res) => {
             <span class="label">Total Net</span>
             <span class="val" style="font-weight:700">Rs. ${totalNet.toLocaleString()}</span>
           </div>
-          <div class="grand-row deduction">
-            <span class="label">− Delivery Charges</span>
-            <span class="val">Rs. ${deliveryCharges.toLocaleString()}</span>
-          </div>
-          <div class="grand-row deduction">
-            <span class="label">− Labor Tip</span>
-            <span class="val">Rs. ${laborTip.toLocaleString()}</span>
-          </div>
-          <div class="grand-row deduction">
-            <span class="label">− Given Rent (Vehicle)</span>
-            <span class="val">Rs. ${vehicleRent.toLocaleString()}</span>
-          </div>
+          ${deliveryCharges > 0 ? `<div class="grand-row deduction"><span class="label">− Delivery Charges</span><span class="val">Rs. ${deliveryCharges.toLocaleString()}</span></div>` : ''}
+          ${laborTip > 0 ? `<div class="grand-row deduction"><span class="label">− Labor Tip</span><span class="val">Rs. ${laborTip.toLocaleString()}</span></div>` : ''}
+          ${vehicleRent > 0 ? `<div class="grand-row deduction"><span class="label">− Given Rent (Vehicle)</span><span class="val">Rs. ${vehicleRent.toLocaleString()}</span></div>` : ''}
           <div class="grand-row total">
             <span class="label">GRAND TOTAL</span>
             <span class="val">Rs. ${grandAmount.toLocaleString()}</span>

@@ -162,23 +162,22 @@ export default function VoucherCreate() {
     const matchItem = items.find(i => i.name.toLowerCase() === biltyForm.itemName.trim().toLowerCase());
     if (!matchItem) return;
 
-    // Find party for rate lookup — check any matching party record (including sub-item records)
-    let lookupPartyId = null;
-    const senderName = biltyForm.senderName?.trim();
-    if (senderName) {
-      const sp = parties.find(p => p.name.toLowerCase() === senderName.toLowerCase() && p.cityId === session.cityId && p.partyType === 'SENDER' && p.itemId === matchItem.id);
-      if (sp && (sp.rent > 0 || sp.subItemId)) lookupPartyId = sp.id;
-    }
-    if (!lookupPartyId) {
-      const receiverName = biltyForm.partyName.trim().toLowerCase();
-      // Find any party record matching this name + item (could be main or sub-item record)
-      const rp = parties.find(p => p.name.toLowerCase() === receiverName && p.cityId === session.cityId && p.itemId === matchItem.id && (p.rent > 0 || p.subItemId));
-      if (rp) lookupPartyId = rp.id;
-      // Fallback: any party with this name
-      if (!lookupPartyId) {
-        const rpAny = parties.find(p => p.name.toLowerCase() === receiverName && p.cityId === session.cityId && p.itemId === matchItem.id);
-        if (rpAny) lookupPartyId = rpAny.id;
-      }
+    // Find the right party ID per sub-item (each sub-item has its own party record)
+    const partyName = biltyForm.senderName?.trim() || biltyForm.partyName.trim();
+    const partyType = biltyForm.senderName?.trim() ? 'SENDER' : 'RECEIVER';
+
+    function findPartyForSubItem(subItemId) {
+      const name = partyName.toLowerCase();
+      // First: exact match with this sub-item
+      const exact = parties.find(p => p.name.toLowerCase() === name && p.cityId === session.cityId && p.itemId === matchItem.id && p.subItemId === subItemId && p.partyType === partyType);
+      if (exact && (exact.rent > 0 || exact.labor > 0)) return exact.id;
+      // Fallback: party with this item but no sub-item
+      const main = parties.find(p => p.name.toLowerCase() === name && p.cityId === session.cityId && p.itemId === matchItem.id && !p.subItemId);
+      if (main && (main.rent > 0 || main.labor > 0)) return main.id;
+      // Fallback: any party with this name + item
+      const any = parties.find(p => p.name.toLowerCase() === name && p.cityId === session.cityId && p.itemId === matchItem.id);
+      if (any) return any.id;
+      return null;
     }
 
     // Collect sub-items with qty > 0
@@ -187,20 +186,20 @@ export default function VoucherCreate() {
       .map(s => ({ subItemId: s.id, qty: parseInt(subItemQtys[s.id]) }));
 
     if (activeEntries.length === 0) {
-      // No sub-item quantities entered — reset
       const totalQty = 0;
       setBiltyForm(prev => ({ ...prev, quantity: totalQty, rent: 0, labor: 0 }));
       setSubItemRates({});
       return;
     }
 
-    // Lookup rates for each sub-item in parallel
+    // Lookup rates for each sub-item with its own party ID
     Promise.all(
-      activeEntries.map(entry =>
-        ratesAPI.lookup(session.cityId, matchItem.id, lookupPartyId, entry.subItemId)
+      activeEntries.map(entry => {
+        const pid = findPartyForSubItem(entry.subItemId);
+        return ratesAPI.lookup(session.cityId, matchItem.id, pid, entry.subItemId)
           .then(res => ({ subItemId: entry.subItemId, qty: entry.qty, rentRate: parseInt(res.data.rentRate || 0), laborRate: parseInt(res.data.laborRate || 0), biltyCharges: res.data.biltyCharges, tt: res.data.tt }))
-          .catch(() => ({ subItemId: entry.subItemId, qty: entry.qty, rentRate: 0, laborRate: 0 }))
-      )
+          .catch(() => ({ subItemId: entry.subItemId, qty: entry.qty, rentRate: 0, laborRate: 0 }));
+      })
     ).then(results => {
       let totalRent = 0, totalLabor = 0, totalQty = 0;
       const newRates = {};

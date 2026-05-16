@@ -12,21 +12,28 @@ async function lookupRate(cityId, itemId, partyId, subItemId) {
   const generalTT = generalRate?.tt || 0;
 
   if (partyId) {
-    // If subItemId given, find party entry with that specific sub-item
-    if (subItemId) {
-      const subParty = await prisma.party.findFirst({
-        where: { id: partyId, itemId, subItemId: parseInt(subItemId) },
-      });
-      if (subParty && (subParty.rent > 0 || subParty.labor > 0)) {
-        return { rentRate: subParty.rent, laborRate: subParty.labor, biltyCharges: subParty.biltyCharges || generalBB, tt: subParty.tt || generalTT, source: 'party-subitem' };
+    const party = await prisma.party.findUnique({ where: { id: partyId } });
+    if (party) {
+      // If subItemId given, find sibling party record with that specific sub-item (by name + city + item + subItem)
+      if (subItemId) {
+        const subParty = await prisma.party.findFirst({
+          where: { name: party.name, cityId, itemId, subItemId: parseInt(subItemId) },
+        });
+        if (subParty && (subParty.rent > 0 || subParty.labor > 0)) {
+          return { rentRate: subParty.rent, laborRate: subParty.labor, biltyCharges: subParty.biltyCharges || generalBB, tt: subParty.tt || generalTT, source: 'party-subitem' };
+        }
+      }
+      // Check party rate for this item (without sub-item)
+      if (party.itemId === itemId && (party.rent > 0 || party.labor > 0)) {
+        return { rentRate: party.rent, laborRate: party.labor, biltyCharges: party.biltyCharges || generalBB, tt: party.tt || generalTT, source: 'party' };
       }
     }
-    // Check party rate for this item (without sub-item)
-    const party = await prisma.party.findUnique({ where: { id: partyId } });
-    if (party && party.itemId === itemId && (party.rent > 0 || party.labor > 0)) {
-      return { rentRate: party.rent, laborRate: party.labor, biltyCharges: party.biltyCharges || generalBB, tt: party.tt || generalTT, source: 'party' };
-    }
     // Party exists but item doesn't match — fall through to general
+  }
+  // Check sub-item specific general rate first
+  if (subItemId) {
+    const subGeneralRate = await prisma.generalRate.findFirst({ where: { cityId, itemId, subItemId: parseInt(subItemId) } });
+    if (subGeneralRate) return { rentRate: subGeneralRate.rentRate, laborRate: subGeneralRate.laborRate, biltyCharges: subGeneralRate.biltyCharges || generalBB, tt: subGeneralRate.tt || generalTT, source: 'general-subitem' };
   }
   if (generalRate) return { rentRate: generalRate.rentRate, laborRate: generalRate.laborRate, biltyCharges: generalBB, tt: generalTT, source: 'general' };
   return null;
