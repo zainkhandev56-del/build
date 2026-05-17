@@ -180,16 +180,12 @@ export default function VoucherList({ isAdmin }) {
                   </div>
                   <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
                     <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Labor</div>
-                      <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {g.totalLabor.toLocaleString()}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Total Rent</div>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>₨ {g.vouchers.reduce((s,v) => s + (v.totalRent||0), 0).toLocaleString()}</div>
                     </div>
                     <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Advance</div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: '#22c55e' }}>₨ {g.totalAdvance.toLocaleString()}</div>
-                    </div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Total</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--primary)' }}>₨ {g.grandTotal.toLocaleString()}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Given Rent</div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: '#f87171' }}>₨ {g.vouchers.reduce((s,v) => s + (v.vehicleRent||0), 0).toLocaleString()}</div>
                     </div>
                   </div>
                 </div>

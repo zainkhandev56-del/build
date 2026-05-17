@@ -25,14 +25,17 @@ router.get('/voucher/:id', async (req, res) => {
 
     // 2. Generate HTML
     const biltyRows = voucher.bilties.map((b, i) => {
-      const rent = parseFloat(b.rent) || 0;
-      const labor = parseFloat(b.labor) || 0;
-      const charges = parseFloat(b.biltyCharges) || 0;
-      const advance = parseFloat(b.advance) || 0;
+      const isPaid = b.isPaid;
+      const isFree = b.isFree;
+      const rent = (isPaid || isFree) ? 0 : (parseFloat(b.rent) || 0);
+      const labor = (isPaid || isFree) ? 0 : (parseFloat(b.labor) || 0);
+      const charges = (isPaid || isFree) ? 0 : (parseFloat(b.biltyCharges) || 0);
+      const advance = (isPaid || isFree) ? 0 : (parseFloat(b.advance) || 0);
       const net = rent + charges + advance + labor;
       const isWeight = b.item?.chargeBy === 'WEIGHT';
       const qty = isWeight ? (parseFloat(b.weightQty) > 0 ? b.weightQty : '—') : b.quantity;
       const wt = isWeight ? b.quantity : (parseFloat(b.weightQty) > 0 ? b.weightQty : '—');
+      const tag = isPaid ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">PAID</div>' : (isFree ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">FREE</div>' : '');
       return `
       <tr>
         <td style="text-align:center">${i + 1}</td>
@@ -45,17 +48,20 @@ router.get('/voucher/:id', async (req, res) => {
         <td style="text-align:right">${charges.toLocaleString()}</td>
         <td style="text-align:right">${advance.toLocaleString()}</td>
         <td style="text-align:right">${labor.toLocaleString()}</td>
-        <td style="text-align:right;font-weight:700">${b.isPaid ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">PAID</div>' : ''}${b.isFree ? '<div style="font-size:8px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.5px">FREE</div>' : ''}${net.toLocaleString()}</td>
+        <td style="text-align:right;font-weight:700">${tag}${net.toLocaleString()}</td>
       </tr>`;
     }).join('');
 
-    const totals = voucher.bilties.reduce((acc, b) => ({
+    // Totals: exclude PAID and FREE bilties (match app logic)
+    const unpaidBilties = voucher.bilties.filter(b => !b.isPaid && !b.isFree);
+    const totals = unpaidBilties.reduce((acc, b) => ({
       rent: acc.rent + (parseFloat(b.rent)||0),
-      bb: acc.bb + (parseFloat(b.biltyCharges)||0),
-      advance: acc.advance + (parseFloat(b.advance)||0),
       labor: acc.labor + (parseFloat(b.labor)||0),
-    }), { rent: 0, bb: 0, advance: 0, labor: 0 });
-    const totalNet = totals.rent + totals.bb + totals.advance + totals.labor;
+      bb: acc.bb + (parseFloat(b.biltyCharges)||0),
+      tt: acc.tt + (parseFloat(b.tt)||0),
+      advance: acc.advance + (parseFloat(b.advance)||0),
+    }), { rent: 0, labor: 0, bb: 0, tt: 0, advance: 0 });
+    const totalNet = totals.rent + totals.labor + totals.bb + totals.tt + totals.advance;
     const deliveryCharges = parseFloat(voucher.deliveryCharges) || 0;
     const laborTip = parseFloat(voucher.laborTip) || 0;
     const vehicleRent = parseFloat(voucher.vehicleRent) || 0;
