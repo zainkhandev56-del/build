@@ -38,7 +38,7 @@ async function downloadPostgres() {
             fs.renameSync(path.join(RESOURCES_DIR, 'pgsql'), POSTGRES_DIR);
           }
           fs.unlinkSync(ZIP_PATH);
-          console.log('✅ Extracted to resources/postgres');
+          console.log(' Extracted to resources/postgres');
           resolve();
         } catch (err) {
           console.error('❌ Extraction failed:', err);
